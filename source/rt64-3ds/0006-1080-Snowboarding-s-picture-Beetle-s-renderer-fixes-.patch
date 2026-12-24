@@ -1,0 +1,322 @@
+From d4cb4f7b4d78f57197aa96ff21e888c47df8fed3 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 12:10:02 +0000
+Subject: [PATCH] 1080 Snowboarding's picture: Beetle's renderer fixes, big
+ tile loads clamped, unsynced lists joined
+
+- Beetle Adventure Racing's renderer fixes (ambient light from LIGHTCOL, the
+  2-cycle texel swap, TEV).
+- describe_tile: a load bigger than TMEM (4 KB) for a tile that fits is
+  clamped to the tile's size. 1080's title loaded 256x256 RGBA8 for each
+  4-texel strip, and texture memory ran out.
+- RenderDesc::join_unsynced_lists: a gfx task with no fullsync (1080's
+  world) runs before the next list instead of being dropped.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01VsDqmnqgURCscw41Mcwdtt
+---
+ src/renderer/rt64_3ds.h           |  5 +++
+ src/renderer/rt64_3ds_context.cpp |  1 +
+ src/renderer/rt64_3ds_dl.cpp      | 40 +++++++++++++++++--
+ src/renderer/rt64_3ds_dl.h        |  3 ++
+ src/renderer/rt64_3ds_tev.cpp     | 66 ++++++++++++++++++++++++++-----
+ tools/dl_test/dl_test.cpp         |  5 ++-
+ 6 files changed, 105 insertions(+), 15 deletions(-)
+
+diff --git a/src/renderer/rt64_3ds.h b/src/renderer/rt64_3ds.h
+index 841fdb2..f3d0408 100644
+--- a/src/renderer/rt64_3ds.h
++++ b/src/renderer/rt64_3ds.h
+@@ -216,6 +216,11 @@ struct RenderDesc {
+     // 256x512 texture (about 1 MB of VRAM, allocated at start). Frames that
+     // don't pay nothing.
+     bool sample_drawn_frame = false;
++    // A list that ends without G_RDPFULLSYNC is drawn with the next list,
++    // into the same frame, instead of being dropped: 1080 Snowboarding
++    // sends its world as one task and its HUD as a second that ends the
++    // frame (only the HUD showed, over black).
++    bool join_unsynced_lists = false;
+     AutoConvTuning autoconv{};
+ 
+     // ---- Parity with the desktop fork's renderer for games that ask for it
+diff --git a/src/renderer/rt64_3ds_context.cpp b/src/renderer/rt64_3ds_context.cpp
+index 6138f26..2554422 100644
+--- a/src/renderer/rt64_3ds_context.cpp
++++ b/src/renderer/rt64_3ds_context.cpp
+@@ -1167,6 +1167,7 @@ public:
+                     (unsigned)task->t.data_ptr, (unsigned)task->t.data_size, (unsigned)task->t.ucode, (unsigned)task->t.output_buff, (unsigned)task->t.yield_data_ptr);
+         }
+         const bool present = interp_.run(task->t.data_ptr, frame_);
++        if (!present && rt64_3ds::render_desc().join_unsynced_lists) interp_.set_prefix_list(task->t.data_ptr);
+         pass_next_ = present && interp_.last_list_plain();
+         // Everything the replay reads from RDRAM is read by now once the
+         // textures are decoded: let a game waiting on "parsed" (Banjo's
+diff --git a/src/renderer/rt64_3ds_dl.cpp b/src/renderer/rt64_3ds_dl.cpp
+index ddd81d4..d30d6c4 100644
+--- a/src/renderer/rt64_3ds_dl.cpp
++++ b/src/renderer/rt64_3ds_dl.cpp
+@@ -1355,6 +1355,7 @@ struct Interpreter::Impl {
+     // into GPU textures as render_to_texture would (a framebuffer always has
+     // the frame's width).
+     bool frame_copy = false;
++    uint32_t prefix_list = 0;      // Interpreter::set_prefix_list
+     // RenderDesc::primary_world_instance: projection instances
+     // (DrawRecord::proj_inst). A triangle record starts a new one when the
+     // projection or the viewport differs from the instance's, or a rectangle
+@@ -1951,6 +1952,18 @@ struct Interpreter::Impl {
+         int w = tw, h = th;
+         if (tl.masks != 0) { int m = 1 << tl.masks; w = ((tl.cms & 2) && tw > 0 && tw < m) ? tw : m; }
+         if (tl.maskt != 0) { int m = 1 << tl.maskt; h = ((tl.cmt & 2) && th > 0 && th < m) ? th : m; }
++        // A mask wider or taller than TMEM can hold at this texel size
++        // (1080's title: 4-texel strips of a 32-bit image, mask 256x256)
++        // wraps nothing the load put there: the texture is the tile as
++        // loaded. Made at the mask's size it took 256 KB a strip, and the
++        // title and the races ran out of texture memory (white or black).
++        {
++            const uint32_t bits = 4u << tl.siz;   // 4, 8, 16, 32
++            if (tw > 0 && th > 0 && (uint64_t)w * (uint64_t)h * bits / 8 > 4096 && (uint64_t)tw * (uint64_t)th * bits / 8 <= 4096) {
++                if (w > tw) w = tw;
++                if (h > th) h = th;
++            }
++        }
+         if (w <= 0 || h <= 0 || w > 1024 || h > 1024) return;
+         // A block load is one contiguous run whose rows are the tile's line;
+         // a tile load copies rows out of a wider image in RDRAM.
+@@ -2117,9 +2130,13 @@ struct Interpreter::Impl {
+         uint32_t Ad0 = (cc_w1 >> 9) & 7, d1 = (cc_w1 >> 6) & 7, Ab1 = (cc_w1 >> 3) & 7, Ad1 = cc_w1 & 7;
+         uint32_t t = which == 0 ? 1 : 2;
+         uint32_t ct = which == 0 ? 8 : 9;   // TEXEL0_ALPHA / TEXEL1_ALPHA as a C input
+-        return a0 == t || b0 == t || c0 == t || d0 == t || a1 == t || b1 == t || c1 == t || d1 == t ||
+-               c0 == ct || c1 == ct ||
+-               Aa0 == t || Ab0 == t || Ac0 == t || Ad0 == t || Aa1 == t || Ab1 == t || Ac1 == t || Ad1 == t;
++        // BAR 3DS: in 2-cycle mode the second cycle's TEXEL0/TEXEL1 swap
++        // (rt64_3ds_tev.cpp), so there it reads the other texel's inputs.
++        uint32_t t2 = t, ct2 = ct;
++        if (((othermode_h >> 20) & 3) == 1) { t2 = which == 0 ? 2 : 1; ct2 = which == 0 ? 9 : 8; }
++        return a0 == t || b0 == t || c0 == t || d0 == t || a1 == t2 || b1 == t2 || c1 == t2 || d1 == t2 ||
++               c0 == ct || c1 == ct2 ||
++               Aa0 == t || Ab0 == t || Ac0 == t || Ad0 == t || Aa1 == t2 || Ab1 == t2 || Ac1 == t2 || Ad1 == t2;
+     }
+ 
+     bool offscreen_target() const {
+@@ -3332,10 +3349,18 @@ struct Interpreter::Impl {
+                     switch (index) {
+                         case 0x06: segments[(offset / 4) & 0xF] = w1 & 0xFFFFFF; break;
+                         case 0x08: fog_mul = (int16_t)(w1 >> 16); fog_off = (int16_t)(w1 & 0xFFFF); break;
+-                        case 0x02: num_lights = (int)(w1 / 24); if (num_lights > 7) num_lights = 7; ldir_dirty = true; break;
++                        case 0x02: num_lights = (int)(w1 / 24); if (num_lights > 7) num_lights = 7; ldir_dirty = true;
++                            ambient[0] = lights[num_lights].col[0]; ambient[1] = lights[num_lights].col[1]; ambient[2] = lights[num_lights].col[2]; break;   // BAR 3DS: the light after the last one
+                         case 0x0A: {
+                             int li = offset / 24;
+                             if (li < 8) { lights[li].col[0] = w1 >> 24; lights[li].col[1] = w1 >> 16; lights[li].col[2] = w1 >> 8; }
++                            // BAR 3DS: the ambient light is the one after the
++                            // directional ones, whichever way its colour came.
++                            // Beetle sets each car's paint colours through
++                            // LIGHTCOL: the ambient stayed the last G_MV_LIGHT
++                            // one (another object's grey) and the car paint
++                            // came out pink or grey every other frame.
++                            if (li == num_lights) { ambient[0] = lights[li].col[0]; ambient[1] = lights[li].col[1]; ambient[2] = lights[li].col[2]; }
+                             break;
+                         }
+                         default: break;
+@@ -3868,6 +3893,12 @@ bool Interpreter::run(uint32_t data_ptr, FrameRecord& out) {
+         impl_->defer_active = true;
+     }
+     impl_->begin_list(out);
++    // RenderDesc::join_unsynced_lists: the list before, which ended
++    // without a full sync, first (1080 sends its world and its HUD as two
++    // tasks, only the second ending the frame).
++    const uint32_t prefix = impl_->prefix_list;
++    impl_->prefix_list = 0;
++    if (prefix != 0) impl_->run(prefix);
+     const bool fullsync = impl_->run(data_ptr);
+     impl_->flush_rect_slices();
+     if (impl_->image_tiles) impl_->compact_rects();
+@@ -4264,6 +4295,7 @@ void Interpreter::set_gbi(Gbi gbi) {
+ }
+ void Interpreter::set_render_to_texture(bool on) { impl_->rtt_enabled = on; }
+ void Interpreter::set_sample_drawn_frame(bool on) { impl_->frame_copy = on; }
++void Interpreter::set_prefix_list(uint32_t data_ptr) { impl_->prefix_list = data_ptr; }
+ void Interpreter::set_primary_world_instance(bool on) { impl_->inst_track = on; }
+ void Interpreter::set_unify_world_depth(bool on) { impl_->unify_depth = on; impl_->update_depth_terms(); }
+ void Interpreter::set_defer_triangles(bool on, bool vertices, void (*notify)(void*), void* notify_arg, const ReadRoom& room) {
+diff --git a/src/renderer/rt64_3ds_dl.h b/src/renderer/rt64_3ds_dl.h
+index a80b84a..15b7255 100644
+--- a/src/renderer/rt64_3ds_dl.h
++++ b/src/renderer/rt64_3ds_dl.h
+@@ -123,6 +123,9 @@ public:
+     // (TexDesc::frame, FrameRecord::frame_sample_last), and images of
+     // another width than the frame's are drawn into textures of their own.
+     void set_sample_drawn_frame(bool on);
++    // The next run() first runs this list (one that ended without a full
++    // sync), into the same frame (RenderDesc::join_unsynced_lists).
++    void set_prefix_list(uint32_t data_ptr);
+     // RenderDesc::primary_world_instance: number the projection instances
+     // (DrawRecord::proj_inst) and keep the HUD camera's projection per
+     // instance (FrameRecord::inst_cams).
+diff --git a/src/renderer/rt64_3ds_tev.cpp b/src/renderer/rt64_3ds_tev.cpp
+index ff07d3c..ff7c748 100644
+--- a/src/renderer/rt64_3ds_tev.cpp
++++ b/src/renderer/rt64_3ds_tev.cpp
+@@ -19,7 +19,7 @@ namespace {
+ 
+ enum Src : uint8_t { S_COMBINED, S_TEX0, S_TEX1, S_PRIM, S_SHADE, S_ENV, S_ONE, S_ZERO,
+                      S_COMBINED_A, S_TEX0_A, S_TEX1_A, S_PRIM_A, S_SHADE_A, S_ENV_A,
+-                     S_LODFRAC, S_PRIMLODFRAC, S_HALF };
++                     S_LODFRAC, S_PRIMLODFRAC, S_HALF, S_KBC };   // S_KBC: a planned constant b * c (BAR 3DS)
+ 
+ Src map_rgb_a(uint32_t v) {   // A input
+     switch (v) { case 0: return S_COMBINED; case 1: return S_TEX0; case 2: return S_TEX1; case 3: return S_PRIM; case 4: return S_SHADE;
+@@ -48,18 +48,19 @@ Src map_a_c(uint32_t v) {
+                  case 5: return S_ENV_A; case 6: return S_PRIMLODFRAC; default: return S_ZERO; }
+ }
+ 
+-bool is_const(Src s) { return s == S_PRIM || s == S_ENV || s == S_ONE || s == S_ZERO || s == S_PRIM_A || s == S_ENV_A || s == S_LODFRAC || s == S_PRIMLODFRAC || s == S_HALF; }
++bool is_const(Src s) { return s == S_PRIM || s == S_ENV || s == S_ONE || s == S_ZERO || s == S_PRIM_A || s == S_ENV_A || s == S_LODFRAC || s == S_PRIMLODFRAC || s == S_HALF || s == S_KBC; }
+ 
+ // Which constant colour a source needs (0 none, 1 prim, 2 env, 3 white, 4 black, 5 lod, 6 primlod, 7 half).
+ int const_id(Src s) {
+     switch (s) { case S_PRIM: case S_PRIM_A: return 1; case S_ENV: case S_ENV_A: return 2; case S_ONE: return 3; case S_ZERO: return 4;
+-                 case S_LODFRAC: return 5; case S_PRIMLODFRAC: return 6; case S_HALF: return 7; default: return 0; }
++                 case S_LODFRAC: return 5; case S_PRIMLODFRAC: return 6; case S_HALF: return 7; case S_KBC: return 8; default: return 0; }
+ }
+ 
+ struct Op {                       // one channel's operation on up to 3 sources
+     GPU_COMBINEFUNC func;
+     Src s[3];
+     int n;
++    uint8_t inv = 0;              // bit i: source i read as one minus itself (BAR 3DS)
+ };
+ 
+ // Plans one channel of one cycle into 1 or 2 ops.
+@@ -79,17 +80,27 @@ int plan_channel(Src a, Src b, Src c, Src d, Op* ops) {
+         ops[0] = { GPU_INTERPOLATE, { a, b, c }, 3 };
+         return 1;
+     }
++    // BAR 3DS: (1 - b) * c + d in one stage with a one-minus operand. The two
++    // stage form below loses d when d is the previous cycle's COMBINED (the
++    // SUBTRACT stage overwrites PREVIOUS): Beetle's car paint alpha
++    // (1 - TEXEL0_A) * PRIM_A + COMBINED came out wrong and the paint pass
++    // covered the car's colour with grey.
++    if (a == S_ONE && b != S_ONE && b != S_ZERO) {
++        if (d == S_ZERO) ops[0] = { GPU_MODULATE, { b, c, c }, 2, 1 };
++        else ops[0] = { GPU_MULTIPLY_ADD, { b, c, d }, 3, 1 };
++        return 1;
++    }
+     ops[0] = { GPU_SUBTRACT, { a, b, b }, 2 };
+     if (d == S_ZERO) { ops[1] = { GPU_MODULATE, { S_COMBINED, c, c }, 2 }; }
+     else { ops[1] = { GPU_MULTIPLY_ADD, { S_COMBINED, c, d }, 3 }; }
+     return 2;
+ }
+ 
+-struct Consts { uint32_t prim, env, lod, primlod; };
++struct Consts { uint32_t prim, env, lod, primlod, kbc = 0; };
+ 
+ uint32_t const_value(int id, const Consts& k) {
+     switch (id) { case 1: return k.prim; case 2: return k.env; case 3: return 0xFFFFFFFFu; case 4: return 0x00000000u;
+-                  case 5: return k.lod; case 6: return k.primlod; case 7: return 0x80808080u; default: return 0; }
++                  case 5: return k.lod; case 6: return k.primlod; case 7: return 0x80808080u; case 8: return k.kbc; default: return 0; }
+ }
+ 
+ // A primitive or environment input whose value is all zero or all one in
+@@ -162,7 +173,8 @@ void build_stage(TevStage& st, const Op* rgb, const Op* alpha, const Consts& k,
+         for (int i = 0; i < rgb->n; i++) {
+             bool ao;
+             st.src_rgb[i] = tev_src(rgb->s[i], ao);
+-            st.op_rgb[i] = ao ? GPU_TEVOP_RGB_SRC_ALPHA : GPU_TEVOP_RGB_SRC_COLOR;
++            if (rgb->inv & (1u << i)) st.op_rgb[i] = ao ? GPU_TEVOP_RGB_ONE_MINUS_SRC_ALPHA : GPU_TEVOP_RGB_ONE_MINUS_SRC_COLOR;
++            else st.op_rgb[i] = ao ? GPU_TEVOP_RGB_SRC_ALPHA : GPU_TEVOP_RGB_SRC_COLOR;
+             if (st.src_rgb[i] == GPU_CONSTANT) st.src_rgb[i] = place(rgb->s[i], ao);
+         }
+     }
+@@ -172,7 +184,7 @@ void build_stage(TevStage& st, const Op* rgb, const Op* alpha, const Consts& k,
+         for (int i = 0; i < alpha->n; i++) {
+             bool ao;
+             st.src_a[i] = tev_src(alpha->s[i], ao);
+-            st.op_a[i] = GPU_TEVOP_A_SRC_ALPHA;
++            st.op_a[i] = (alpha->inv & (1u << i)) ? GPU_TEVOP_A_ONE_MINUS_SRC_ALPHA : GPU_TEVOP_A_SRC_ALPHA;
+             if (st.src_a[i] == GPU_CONSTANT) st.src_a[i] = place(alpha->s[i], true);
+         }
+     }
+@@ -232,10 +244,46 @@ void plan_tev(const DrawRecord& d, TevPlan& plan) {
+     int cycles = (cyc == 1) ? 2 : 1;
+     for (int cy = 0; cy < cycles; cy++) {
+         Op rgb[2], alpha[2];
+-        auto fr = [&](Src s) { return fold_const(s, false, k); };
+-        auto fa = [&](Src s) { return fold_const(s, true, k); };
++        // BAR 3DS: in the RDP's second cycle TEXEL0 is the texel of tile+1
++        // and TEXEL1 the next pixel's texel of the tile itself (the pipeline
++        // has moved on), so the two swap there. Beetle's sky reads TEXEL1 in
++        // cycle 2 with tile+1 left unset: sampled as tile+1 it drew streaks.
++        auto swap_tex = [&](Src s) {
++            if (cy == 0) return s;
++            switch (s) { case S_TEX0: return S_TEX1; case S_TEX1: return S_TEX0; case S_TEX0_A: return S_TEX1_A; case S_TEX1_A: return S_TEX0_A; default: return s; }
++        };
++        auto fr = [&](Src s) { return fold_const(swap_tex(s), false, k); };
++        auto fa = [&](Src s) { return fold_const(swap_tex(s), true, k); };
+         int nr = plan_channel(fr(cy ? a1 : a0), fr(cy ? b1 : b0), fr(cy ? c1 : c0), fr(cy ? d1 : d0), rgb);
+         int na = plan_channel(fa(cy ? Aa1 : Aa0), fa(cy ? Ab1 : Ab0), fa(cy ? Ac1 : Ac0), fa(cy ? Ad1 : Ad0), alpha);
++        // BAR 3DS: the two-stage (a - b) * c + d loses d when d is the first
++        // cycle's COMBINED (the SUBTRACT stage overwrites PREVIOUS). With b
++        // and c constant, b * c is one constant: COMBINED - b*c, then a * c
++        // + PREVIOUS. (Clamps at zero only where COMBINED < b*c.)
++        auto kbc_fix = [&](int n, Op* ops, Src b, Src c, bool alpha_ch) {
++            if (cy == 0 || n != 2 || ops[0].func != GPU_SUBTRACT || ops[1].func != GPU_MULTIPLY_ADD || ops[1].s[2] != (alpha_ch ? S_COMBINED_A : S_COMBINED)) return;
++            if (!is_const(b) || !is_const(c)) return;
++            const uint32_t bv = const_value(const_id(b), k), cv = const_value(const_id(c), k);
++            const bool b_al = alpha_ch || b == S_PRIM_A || b == S_ENV_A, c_al = alpha_ch || c == S_PRIM_A || c == S_ENV_A;
++            if (alpha_ch) {
++                const uint32_t v = ((bv >> 24) * (cv >> 24) + 127) / 255;
++                k.kbc = (k.kbc & 0x00FFFFFFu) | (v << 24);
++            }
++            else {
++                uint32_t out = 0;
++                for (int ch = 0; ch < 3; ch++) {
++                    const uint32_t bb = b_al ? (bv >> 24) : ((bv >> (8 * ch)) & 0xFF);
++                    const uint32_t cc = c_al ? (cv >> 24) : ((cv >> (8 * ch)) & 0xFF);
++                    out |= ((bb * cc + 127) / 255) << (8 * ch);
++                }
++                k.kbc = (k.kbc & 0xFF000000u) | out;
++            }
++            const Src a = ops[0].s[0], kk = S_KBC, comb = alpha_ch ? S_COMBINED_A : S_COMBINED;
++            ops[0] = { GPU_SUBTRACT, { comb, kk, kk }, 2 };
++            ops[1] = { GPU_MULTIPLY_ADD, { a, ops[1].s[1], S_COMBINED }, 3 };
++        };
++        kbc_fix(nr, rgb, fr(cy ? b1 : b0), fr(cy ? c1 : c0), false);
++        kbc_fix(na, alpha, fa(cy ? Ab1 : Ab0), fa(cy ? Ac1 : Ac0), true);
+         // In cycle 0 there is no PREVIOUS: a COMBINED input reads as zero on
+         // real hardware; the PICA's stage-0 PREVIOUS is undefined, so map it
+         // to the constant black.
+diff --git a/tools/dl_test/dl_test.cpp b/tools/dl_test/dl_test.cpp
+index ed14311..3b19d9c 100644
+--- a/tools/dl_test/dl_test.cpp
++++ b/tools/dl_test/dl_test.cpp
+@@ -57,6 +57,7 @@ int main(int argc, char** argv) {
+     if (const char* e = getenv("DL_EYE_CULL")) interp.set_eye_cull((float)atof(e));
+     // RenderDesc::sample_drawn_frame (Goemon's menu box rims).
+     if (getenv("DL_FRAME_COPY")) interp.set_sample_drawn_frame(true);
++    if (const char* e = getenv("DL_PREFIX")) interp.set_prefix_list((uint32_t)strtoul(e, nullptr, 16));
+     // RenderDesc::primary_world_instance (the dump then lists each record's projection instance).
+     if (getenv("DL_PROJ_INST")) interp.set_primary_world_instance(true);
+     // DL_UNIFY_DEPTH: RenderDesc::unify_world_depth, with Goemon's World ids
+@@ -137,7 +138,7 @@ int main(int argc, char** argv) {
+     const char* preroll_env = getenv("DL_PREROLL");
+     const bool preroll = preroll_env != nullptr ? atoi(preroll_env) != 0 : image_tiles;
+     if (preroll) {
+-        run_list(task.t.data_ptr, frame);
++        run_list(getenv("DL_DATA") ? (uint32_t)strtoul(getenv("DL_DATA"), nullptr, 16) : (uint32_t)task.t.data_ptr, frame);
+         interp.note_presented_framebuffer(frame.color_image);
+         frame.clear();
+     }
+@@ -634,7 +635,7 @@ int main(int argc, char** argv) {
+     auto t0 = std::chrono::steady_clock::now();
+     for (int i = 0; i < iterations; i++) {
+         frame.clear();
+-        run_list(task.t.data_ptr, frame);
++        run_list(getenv("DL_DATA") ? (uint32_t)strtoul(getenv("DL_DATA"), nullptr, 16) : (uint32_t)task.t.data_ptr, frame);
+     }
+     auto t1 = std::chrono::steady_clock::now();
+     double ms = std::chrono::duration<double, std::milli>(t1 - t0).count() / iterations;
+-- 
+2.43.0
+

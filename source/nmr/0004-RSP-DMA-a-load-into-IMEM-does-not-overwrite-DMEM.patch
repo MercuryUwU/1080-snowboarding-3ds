@@ -1,0 +1,31 @@
+From 8f143fcfda9b7e2276363fa2b36255f0e4f7edc3 Mon Sep 17 00:00:00 2001
+From: build <a@b>
+Date: Thu, 17 Dec 2026 13:59:47 +0000
+Subject: [PATCH] RSP DMA: a load into IMEM does not overwrite DMEM
+
+---
+ librecomp/include/librecomp/rsp.hpp | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/librecomp/include/librecomp/rsp.hpp b/librecomp/include/librecomp/rsp.hpp
+index 748558c..ad65d27 100644
+--- a/librecomp/include/librecomp/rsp.hpp
++++ b/librecomp/include/librecomp/rsp.hpp
+@@ -97,6 +97,14 @@ static inline void RSP_MEM_H_STORE(uint32_t offset, uint32_t addr, uint32_t val)
+ static inline void dma_rdram_to_dmem(uint8_t* rdram, uint32_t dmem_addr, uint32_t dram_addr, uint32_t rd_len) {
+     rd_len += 1; // Read length is inclusive
+     dram_addr &= 0xFFFFF8;
++    // SP_MEM_ADDR bit 12 selects IMEM: a microcode loading code into IMEM must
++    // not land on DMEM (1080's audio microcode: its command table at DMEM 0x10
++    // was overwritten). The recompiled code is fixed, so the load is dropped.
++    if (dmem_addr & 0x1000) {
++        static int imem_loads = 0;
++        if (imem_loads++ < 3) fprintf(stderr, "[rsp] IMEM load dropped: imem %04X dram %06X len %X\n", (unsigned)dmem_addr, (unsigned)dram_addr, (unsigned)rd_len);
++        return;
++    }
+     assert(dmem_addr + rd_len <= 0x1000);
+     for (uint32_t i = 0; i < rd_len; i++) {
+         RSP_MEM_B(i, dmem_addr) = MEM_B(0, (int64_t)(int32_t)(dram_addr + i + 0x80000000));
+-- 
+2.43.0
+

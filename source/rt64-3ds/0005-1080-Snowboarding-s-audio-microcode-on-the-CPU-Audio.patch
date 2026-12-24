@@ -1,0 +1,3961 @@
+From d48cf0fba4fb880772a7e8a3b2a7c83a62855272 Mon Sep 17 00:00:00 2001
+From: port <port@localhost>
+Date: Tue, 22 Dec 2026 22:15:02 +0000
+Subject: [PATCH] 1080 Snowboarding's audio microcode on the CPU
+ (AudioHle::Nead1080, GPL-2 code from mupen64plus-rsp-hle)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01VsDqmnqgURCscw41Mcwdtt
+---
+ CMakeLists.txt                                |    7 +
+ src/platform/nead1080/COPYING                 |  339 ++++++
+ .../nead1080/LICENSES-mupen64plus-rsp-hle.txt |  370 ++++++
+ src/platform/nead1080/README.txt              |    8 +
+ src/platform/nead1080/alist.c                 | 1038 +++++++++++++++++
+ src/platform/nead1080/alist.h                 |  177 +++
+ src/platform/nead1080/alist_nead.c            |  556 +++++++++
+ src/platform/nead1080/arithmetics.h           |   43 +
+ src/platform/nead1080/audio.c                 |  128 ++
+ src/platform/nead1080/audio.h                 |   45 +
+ src/platform/nead1080/common.h                |   38 +
+ src/platform/nead1080/hle.h                   |   54 +
+ src/platform/nead1080/hle_external.h          |   46 +
+ src/platform/nead1080/hle_internal.h          |   93 ++
+ src/platform/nead1080/memory.c                |   74 ++
+ src/platform/nead1080/memory.h                |  185 +++
+ src/platform/nead1080/nead_1080.c             |  293 +++++
+ src/platform/nead1080/nead_shim.c             |   42 +
+ src/platform/nead1080/ucodes.h                |  171 +++
+ src/platform/nead1080_hle.cpp                 |    9 +
+ src/platform/nead1080_hle.h                   |   15 +
+ src/platform/recomp3ds.h                      |    2 +-
+ src/platform/recomp3ds_run.cpp                |    7 +-
+ 23 files changed, 3737 insertions(+), 3 deletions(-)
+ create mode 100644 src/platform/nead1080/COPYING
+ create mode 100644 src/platform/nead1080/LICENSES-mupen64plus-rsp-hle.txt
+ create mode 100644 src/platform/nead1080/README.txt
+ create mode 100644 src/platform/nead1080/alist.c
+ create mode 100644 src/platform/nead1080/alist.h
+ create mode 100644 src/platform/nead1080/alist_nead.c
+ create mode 100644 src/platform/nead1080/arithmetics.h
+ create mode 100644 src/platform/nead1080/audio.c
+ create mode 100644 src/platform/nead1080/audio.h
+ create mode 100644 src/platform/nead1080/common.h
+ create mode 100644 src/platform/nead1080/hle.h
+ create mode 100644 src/platform/nead1080/hle_external.h
+ create mode 100644 src/platform/nead1080/hle_internal.h
+ create mode 100644 src/platform/nead1080/memory.c
+ create mode 100644 src/platform/nead1080/memory.h
+ create mode 100644 src/platform/nead1080/nead_1080.c
+ create mode 100644 src/platform/nead1080/nead_shim.c
+ create mode 100644 src/platform/nead1080/ucodes.h
+ create mode 100644 src/platform/nead1080_hle.cpp
+ create mode 100644 src/platform/nead1080_hle.h
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 535e0af..565c06e 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -157,6 +157,13 @@ add_library(recomp_3ds STATIC
+     src/platform/touch_panel.cpp
+     src/platform/naudio_hle.cpp
+     src/platform/aspmain_hle.cpp
++    src/platform/nead1080_hle.cpp
++    src/platform/nead1080/alist.c
++    src/platform/nead1080/alist_nead.c
++    src/platform/nead1080/audio.c
++    src/platform/nead1080/memory.c
++    src/platform/nead1080/nead_shim.c
++    src/platform/nead1080/nead_1080.c
+     src/platform/audio_hle_diff.cpp
+     src/platform/dsp_synth.cpp
+     src/platform/dsp_reverb.cpp
+diff --git a/src/platform/nead1080/COPYING b/src/platform/nead1080/COPYING
+new file mode 100644
+index 0000000..d159169
+--- /dev/null
++++ b/src/platform/nead1080/COPYING
+@@ -0,0 +1,339 @@
++                    GNU GENERAL PUBLIC LICENSE
++                       Version 2, June 1991
++
++ Copyright (C) 1989, 1991 Free Software Foundation, Inc.,
++ 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
++ Everyone is permitted to copy and distribute verbatim copies
++ of this license document, but changing it is not allowed.
++
++                            Preamble
++
++  The licenses for most software are designed to take away your
++freedom to share and change it.  By contrast, the GNU General Public
++License is intended to guarantee your freedom to share and change free
++software--to make sure the software is free for all its users.  This
++General Public License applies to most of the Free Software
++Foundation's software and to any other program whose authors commit to
++using it.  (Some other Free Software Foundation software is covered by
++the GNU Lesser General Public License instead.)  You can apply it to
++your programs, too.
++
++  When we speak of free software, we are referring to freedom, not
++price.  Our General Public Licenses are designed to make sure that you
++have the freedom to distribute copies of free software (and charge for
++this service if you wish), that you receive source code or can get it
++if you want it, that you can change the software or use pieces of it
++in new free programs; and that you know you can do these things.
++
++  To protect your rights, we need to make restrictions that forbid
++anyone to deny you these rights or to ask you to surrender the rights.
++These restrictions translate to certain responsibilities for you if you
++distribute copies of the software, or if you modify it.
++
++  For example, if you distribute copies of such a program, whether
++gratis or for a fee, you must give the recipients all the rights that
++you have.  You must make sure that they, too, receive or can get the
++source code.  And you must show them these terms so they know their
++rights.
++
++  We protect your rights with two steps: (1) copyright the software, and
++(2) offer you this license which gives you legal permission to copy,
++distribute and/or modify the software.
++
++  Also, for each author's protection and ours, we want to make certain
++that everyone understands that there is no warranty for this free
++software.  If the software is modified by someone else and passed on, we
++want its recipients to know that what they have is not the original, so
++that any problems introduced by others will not reflect on the original
++authors' reputations.
++
++  Finally, any free program is threatened constantly by software
++patents.  We wish to avoid the danger that redistributors of a free
++program will individually obtain patent licenses, in effect making the
++program proprietary.  To prevent this, we have made it clear that any
++patent must be licensed for everyone's free use or not licensed at all.
++
++  The precise terms and conditions for copying, distribution and
++modification follow.
++
++                    GNU GENERAL PUBLIC LICENSE
++   TERMS AND CONDITIONS FOR COPYING, DISTRIBUTION AND MODIFICATION
++
++  0. This License applies to any program or other work which contains
++a notice placed by the copyright holder saying it may be distributed
++under the terms of this General Public License.  The "Program", below,
++refers to any such program or work, and a "work based on the Program"
++means either the Program or any derivative work under copyright law:
++that is to say, a work containing the Program or a portion of it,
++either verbatim or with modifications and/or translated into another
++language.  (Hereinafter, translation is included without limitation in
++the term "modification".)  Each licensee is addressed as "you".
++
++Activities other than copying, distribution and modification are not
++covered by this License; they are outside its scope.  The act of
++running the Program is not restricted, and the output from the Program
++is covered only if its contents constitute a work based on the
++Program (independent of having been made by running the Program).
++Whether that is true depends on what the Program does.
++
++  1. You may copy and distribute verbatim copies of the Program's
++source code as you receive it, in any medium, provided that you
++conspicuously and appropriately publish on each copy an appropriate
++copyright notice and disclaimer of warranty; keep intact all the
++notices that refer to this License and to the absence of any warranty;
++and give any other recipients of the Program a copy of this License
++along with the Program.
++
++You may charge a fee for the physical act of transferring a copy, and
++you may at your option offer warranty protection in exchange for a fee.
++
++  2. You may modify your copy or copies of the Program or any portion
++of it, thus forming a work based on the Program, and copy and
++distribute such modifications or work under the terms of Section 1
++above, provided that you also meet all of these conditions:
++
++    a) You must cause the modified files to carry prominent notices
++    stating that you changed the files and the date of any change.
++
++    b) You must cause any work that you distribute or publish, that in
++    whole or in part contains or is derived from the Program or any
++    part thereof, to be licensed as a whole at no charge to all third
++    parties under the terms of this License.
++
++    c) If the modified program normally reads commands interactively
++    when run, you must cause it, when started running for such
++    interactive use in the most ordinary way, to print or display an
++    announcement including an appropriate copyright notice and a
++    notice that there is no warranty (or else, saying that you provide
++    a warranty) and that users may redistribute the program under
++    these conditions, and telling the user how to view a copy of this
++    License.  (Exception: if the Program itself is interactive but
++    does not normally print such an announcement, your work based on
++    the Program is not required to print an announcement.)
++
++These requirements apply to the modified work as a whole.  If
++identifiable sections of that work are not derived from the Program,
++and can be reasonably considered independent and separate works in
++themselves, then this License, and its terms, do not apply to those
++sections when you distribute them as separate works.  But when you
++distribute the same sections as part of a whole which is a work based
++on the Program, the distribution of the whole must be on the terms of
++this License, whose permissions for other licensees extend to the
++entire whole, and thus to each and every part regardless of who wrote it.
++
++Thus, it is not the intent of this section to claim rights or contest
++your rights to work written entirely by you; rather, the intent is to
++exercise the right to control the distribution of derivative or
++collective works based on the Program.
++
++In addition, mere aggregation of another work not based on the Program
++with the Program (or with a work based on the Program) on a volume of
++a storage or distribution medium does not bring the other work under
++the scope of this License.
++
++  3. You may copy and distribute the Program (or a work based on it,
++under Section 2) in object code or executable form under the terms of
++Sections 1 and 2 above provided that you also do one of the following:
++
++    a) Accompany it with the complete corresponding machine-readable
++    source code, which must be distributed under the terms of Sections
++    1 and 2 above on a medium customarily used for software interchange; or,
++
++    b) Accompany it with a written offer, valid for at least three
++    years, to give any third party, for a charge no more than your
++    cost of physically performing source distribution, a complete
++    machine-readable copy of the corresponding source code, to be
++    distributed under the terms of Sections 1 and 2 above on a medium
++    customarily used for software interchange; or,
++
++    c) Accompany it with the information you received as to the offer
++    to distribute corresponding source code.  (This alternative is
++    allowed only for noncommercial distribution and only if you
++    received the program in object code or executable form with such
++    an offer, in accord with Subsection b above.)
++
++The source code for a work means the preferred form of the work for
++making modifications to it.  For an executable work, complete source
++code means all the source code for all modules it contains, plus any
++associated interface definition files, plus the scripts used to
++control compilation and installation of the executable.  However, as a
++special exception, the source code distributed need not include
++anything that is normally distributed (in either source or binary
++form) with the major components (compiler, kernel, and so on) of the
++operating system on which the executable runs, unless that component
++itself accompanies the executable.
++
++If distribution of executable or object code is made by offering
++access to copy from a designated place, then offering equivalent
++access to copy the source code from the same place counts as
++distribution of the source code, even though third parties are not
++compelled to copy the source along with the object code.
++
++  4. You may not copy, modify, sublicense, or distribute the Program
++except as expressly provided under this License.  Any attempt
++otherwise to copy, modify, sublicense or distribute the Program is
++void, and will automatically terminate your rights under this License.
++However, parties who have received copies, or rights, from you under
++this License will not have their licenses terminated so long as such
++parties remain in full compliance.
++
++  5. You are not required to accept this License, since you have not
++signed it.  However, nothing else grants you permission to modify or
++distribute the Program or its derivative works.  These actions are
++prohibited by law if you do not accept this License.  Therefore, by
++modifying or distributing the Program (or any work based on the
++Program), you indicate your acceptance of this License to do so, and
++all its terms and conditions for copying, distributing or modifying
++the Program or works based on it.
++
++  6. Each time you redistribute the Program (or any work based on the
++Program), the recipient automatically receives a license from the
++original licensor to copy, distribute or modify the Program subject to
++these terms and conditions.  You may not impose any further
++restrictions on the recipients' exercise of the rights granted herein.
++You are not responsible for enforcing compliance by third parties to
++this License.
++
++  7. If, as a consequence of a court judgment or allegation of patent
++infringement or for any other reason (not limited to patent issues),
++conditions are imposed on you (whether by court order, agreement or
++otherwise) that contradict the conditions of this License, they do not
++excuse you from the conditions of this License.  If you cannot
++distribute so as to satisfy simultaneously your obligations under this
++License and any other pertinent obligations, then as a consequence you
++may not distribute the Program at all.  For example, if a patent
++license would not permit royalty-free redistribution of the Program by
++all those who receive copies directly or indirectly through you, then
++the only way you could satisfy both it and this License would be to
++refrain entirely from distribution of the Program.
++
++If any portion of this section is held invalid or unenforceable under
++any particular circumstance, the balance of the section is intended to
++apply and the section as a whole is intended to apply in other
++circumstances.
++
++It is not the purpose of this section to induce you to infringe any
++patents or other property right claims or to contest validity of any
++such claims; this section has the sole purpose of protecting the
++integrity of the free software distribution system, which is
++implemented by public license practices.  Many people have made
++generous contributions to the wide range of software distributed
++through that system in reliance on consistent application of that
++system; it is up to the author/donor to decide if he or she is willing
++to distribute software through any other system and a licensee cannot
++impose that choice.
++
++This section is intended to make thoroughly clear what is believed to
++be a consequence of the rest of this License.
++
++  8. If the distribution and/or use of the Program is restricted in
++certain countries either by patents or by copyrighted interfaces, the
++original copyright holder who places the Program under this License
++may add an explicit geographical distribution limitation excluding
++those countries, so that distribution is permitted only in or among
++countries not thus excluded.  In such case, this License incorporates
++the limitation as if written in the body of this License.
++
++  9. The Free Software Foundation may publish revised and/or new versions
++of the General Public License from time to time.  Such new versions will
++be similar in spirit to the present version, but may differ in detail to
++address new problems or concerns.
++
++Each version is given a distinguishing version number.  If the Program
++specifies a version number of this License which applies to it and "any
++later version", you have the option of following the terms and conditions
++either of that version or of any later version published by the Free
++Software Foundation.  If the Program does not specify a version number of
++this License, you may choose any version ever published by the Free Software
++Foundation.
++
++  10. If you wish to incorporate parts of the Program into other free
++programs whose distribution conditions are different, write to the author
++to ask for permission.  For software which is copyrighted by the Free
++Software Foundation, write to the Free Software Foundation; we sometimes
++make exceptions for this.  Our decision will be guided by the two goals
++of preserving the free status of all derivatives of our free software and
++of promoting the sharing and reuse of software generally.
++
++                            NO WARRANTY
++
++  11. BECAUSE THE PROGRAM IS LICENSED FREE OF CHARGE, THERE IS NO WARRANTY
++FOR THE PROGRAM, TO THE EXTENT PERMITTED BY APPLICABLE LAW.  EXCEPT WHEN
++OTHERWISE STATED IN WRITING THE COPYRIGHT HOLDERS AND/OR OTHER PARTIES
++PROVIDE THE PROGRAM "AS IS" WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESSED
++OR IMPLIED, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
++MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.  THE ENTIRE RISK AS
++TO THE QUALITY AND PERFORMANCE OF THE PROGRAM IS WITH YOU.  SHOULD THE
++PROGRAM PROVE DEFECTIVE, YOU ASSUME THE COST OF ALL NECESSARY SERVICING,
++REPAIR OR CORRECTION.
++
++  12. IN NO EVENT UNLESS REQUIRED BY APPLICABLE LAW OR AGREED TO IN WRITING
++WILL ANY COPYRIGHT HOLDER, OR ANY OTHER PARTY WHO MAY MODIFY AND/OR
++REDISTRIBUTE THE PROGRAM AS PERMITTED ABOVE, BE LIABLE TO YOU FOR DAMAGES,
++INCLUDING ANY GENERAL, SPECIAL, INCIDENTAL OR CONSEQUENTIAL DAMAGES ARISING
++OUT OF THE USE OR INABILITY TO USE THE PROGRAM (INCLUDING BUT NOT LIMITED
++TO LOSS OF DATA OR DATA BEING RENDERED INACCURATE OR LOSSES SUSTAINED BY
++YOU OR THIRD PARTIES OR A FAILURE OF THE PROGRAM TO OPERATE WITH ANY OTHER
++PROGRAMS), EVEN IF SUCH HOLDER OR OTHER PARTY HAS BEEN ADVISED OF THE
++POSSIBILITY OF SUCH DAMAGES.
++
++                     END OF TERMS AND CONDITIONS
++
++            How to Apply These Terms to Your New Programs
++
++  If you develop a new program, and you want it to be of the greatest
++possible use to the public, the best way to achieve this is to make it
++free software which everyone can redistribute and change under these terms.
++
++  To do so, attach the following notices to the program.  It is safest
++to attach them to the start of each source file to most effectively
++convey the exclusion of warranty; and each file should have at least
++the "copyright" line and a pointer to where the full notice is found.
++
++    <one line to give the program's name and a brief idea of what it does.>
++    Copyright (C) <year>  <name of author>
++
++    This program is free software; you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation; either version 2 of the License, or
++    (at your option) any later version.
++
++    This program is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License along
++    with this program; if not, write to the Free Software Foundation, Inc.,
++    51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
++
++Also add information on how to contact you by electronic and paper mail.
++
++If the program is interactive, make it output a short notice like this
++when it starts in an interactive mode:
++
++    Gnomovision version 69, Copyright (C) year name of author
++    Gnomovision comes with ABSOLUTELY NO WARRANTY; for details type `show w'.
++    This is free software, and you are welcome to redistribute it
++    under certain conditions; type `show c' for details.
++
++The hypothetical commands `show w' and `show c' should show the appropriate
++parts of the General Public License.  Of course, the commands you use may
++be called something other than `show w' and `show c'; they could even be
++mouse-clicks or menu items--whatever suits your program.
++
++You should also get your employer (if you work as a programmer) or your
++school, if any, to sign a "copyright disclaimer" for the program, if
++necessary.  Here is a sample; alter the names:
++
++  Yoyodyne, Inc., hereby disclaims all copyright interest in the program
++  `Gnomovision' (which makes passes at compilers) written by James Hacker.
++
++  <signature of Ty Coon>, 1 April 1989
++  Ty Coon, President of Vice
++
++This General Public License does not permit incorporating your program into
++proprietary programs.  If your program is a subroutine library, you may
++consider it more useful to permit linking proprietary applications with the
++library.  If this is what you want to do, use the GNU Lesser General
++Public License instead of this License.
+diff --git a/src/platform/nead1080/LICENSES-mupen64plus-rsp-hle.txt b/src/platform/nead1080/LICENSES-mupen64plus-rsp-hle.txt
+new file mode 100644
+index 0000000..4319820
+--- /dev/null
++++ b/src/platform/nead1080/LICENSES-mupen64plus-rsp-hle.txt
+@@ -0,0 +1,370 @@
++Mupen64Plus-rsp-hle LICENSE
++---------------------------
++
++Mupen64Plus-rsp-hle is licensed under the GNU General Public License version 2.
++
++The authors of Mupen64Plus-rsp-hle are:
++  * Richard Goedeken (Richard42)
++  * Bobby Smiles (bsmiles32)
++  * Sven Eckelmann (ecsv)
++  * John Chadwick (NMN)
++  * James Hood (Ebenblues)
++  * Scott Gorman (okaygo)
++  * Scott Knauert (Tillin9)
++  * Jesse Dean (DarkJezter)
++  * Louai Al-Khanji (slougi)
++  * Bob Forder (orbitaldecay)
++  * Jason Espinosa (hasone)
++  * HyperHacker
++  * and others.
++
++Mupen64Plus is based on GPL-licensed source code from Mupen64 v0.5, originally written by:
++  * Hacktarux
++  * Dave2001
++  * Zilmar
++  * Gregor Anich (Blight)
++  * Juha Luotio (JttL)
++  * and others.
++
++		    GNU GENERAL PUBLIC LICENSE  
++		       Version 2, June 1991  
++  
++ Copyright (C) 1989, 1991 Free Software Foundation, Inc.  
++ 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
++ Everyone is permitted to copy and distribute verbatim copies  
++ of this license document, but changing it is not allowed.  
++  
++			    Preamble  
++  
++  The licenses for most software are designed to take away your  
++freedom to share and change it.  By contrast, the GNU General Public  
++License is intended to guarantee your freedom to share and change free  
++software--to make sure the software is free for all its users.  This  
++General Public License applies to most of the Free Software  
++Foundation's software and to any other program whose authors commit to  
++using it.  (Some other Free Software Foundation software is covered by  
++the GNU Library General Public License instead.)  You can apply it to  
++your programs, too.  
++  
++  When we speak of free software, we are referring to freedom, not  
++price.  Our General Public Licenses are designed to make sure that you  
++have the freedom to distribute copies of free software (and charge for  
++this service if you wish), that you receive source code or can get it  
++if you want it, that you can change the software or use pieces of it  
++in new free programs; and that you know you can do these things.  
++  
++  To protect your rights, we need to make restrictions that forbid  
++anyone to deny you these rights or to ask you to surrender the rights.  
++These restrictions translate to certain responsibilities for you if you  
++distribute copies of the software, or if you modify it.  
++  
++  For example, if you distribute copies of such a program, whether  
++gratis or for a fee, you must give the recipients all the rights that  
++you have.  You must make sure that they, too, receive or can get the  
++source code.  And you must show them these terms so they know their  
++rights.  
++  
++  We protect your rights with two steps: (1) copyright the software, and  
++(2) offer you this license which gives you legal permission to copy,  
++distribute and/or modify the software.  
++  
++  Also, for each author's protection and ours, we want to make certain  
++that everyone understands that there is no warranty for this free  
++software.  If the software is modified by someone else and passed on, we  
++want its recipients to know that what they have is not the original, so  
++that any problems introduced by others will not reflect on the original  
++authors' reputations.  
++  
++  Finally, any free program is threatened constantly by software  
++patents.  We wish to avoid the danger that redistributors of a free  
++program will individually obtain patent licenses, in effect making the  
++program proprietary.  To prevent this, we have made it clear that any  
++patent must be licensed for everyone's free use or not licensed at all.  
++  
++  The precise terms and conditions for copying, distribution and  
++modification follow.  
++
++
++		    GNU GENERAL PUBLIC LICENSE  
++   TERMS AND CONDITIONS FOR COPYING, DISTRIBUTION AND MODIFICATION  
++  
++  0. This License applies to any program or other work which contains  
++a notice placed by the copyright holder saying it may be distributed  
++under the terms of this General Public License.  The "Program", below,  
++refers to any such program or work, and a "work based on the Program"  
++means either the Program or any derivative work under copyright law:  
++that is to say, a work containing the Program or a portion of it,  
++either verbatim or with modifications and/or translated into another  
++language.  (Hereinafter, translation is included without limitation in  
++the term "modification".)  Each licensee is addressed as "you".  
++  
++Activities other than copying, distribution and modification are not  
++covered by this License; they are outside its scope.  The act of  
++running the Program is not restricted, and the output from the Program  
++is covered only if its contents constitute a work based on the  
++Program (independent of having been made by running the Program).  
++Whether that is true depends on what the Program does.  
++  
++  1. You may copy and distribute verbatim copies of the Program's  
++source code as you receive it, in any medium, provided that you  
++conspicuously and appropriately publish on each copy an appropriate  
++copyright notice and disclaimer of warranty; keep intact all the  
++notices that refer to this License and to the absence of any warranty;  
++and give any other recipients of the Program a copy of this License  
++along with the Program.  
++  
++You may charge a fee for the physical act of transferring a copy, and  
++you may at your option offer warranty protection in exchange for a fee.  
++  
++  2. You may modify your copy or copies of the Program or any portion  
++of it, thus forming a work based on the Program, and copy and  
++distribute such modifications or work under the terms of Section 1  
++above, provided that you also meet all of these conditions:  
++  
++    a) You must cause the modified files to carry prominent notices  
++    stating that you changed the files and the date of any change.  
++  
++    b) You must cause any work that you distribute or publish, that in  
++    whole or in part contains or is derived from the Program or any  
++    part thereof, to be licensed as a whole at no charge to all third  
++    parties under the terms of this License.  
++  
++    c) If the modified program normally reads commands interactively  
++    when run, you must cause it, when started running for such  
++    interactive use in the most ordinary way, to print or display an  
++    announcement including an appropriate copyright notice and a  
++    notice that there is no warranty (or else, saying that you provide  
++    a warranty) and that users may redistribute the program under  
++    these conditions, and telling the user how to view a copy of this  
++    License.  (Exception: if the Program itself is interactive but  
++    does not normally print such an announcement, your work based on  
++    the Program is not required to print an announcement.)  
++
++These requirements apply to the modified work as a whole.  If  
++identifiable sections of that work are not derived from the Program,  
++and can be reasonably considered independent and separate works in  
++themselves, then this License, and its terms, do not apply to those  
++sections when you distribute them as separate works.  But when you  
++distribute the same sections as part of a whole which is a work based  
++on the Program, the distribution of the whole must be on the terms of  
++this License, whose permissions for other licensees extend to the  
++entire whole, and thus to each and every part regardless of who wrote it.  
++  
++Thus, it is not the intent of this section to claim rights or contest  
++your rights to work written entirely by you; rather, the intent is to  
++exercise the right to control the distribution of derivative or  
++collective works based on the Program.  
++  
++In addition, mere aggregation of another work not based on the Program  
++with the Program (or with a work based on the Program) on a volume of  
++a storage or distribution medium does not bring the other work under  
++the scope of this License.  
++  
++  3. You may copy and distribute the Program (or a work based on it,  
++under Section 2) in object code or executable form under the terms of  
++Sections 1 and 2 above provided that you also do one of the following:  
++  
++    a) Accompany it with the complete corresponding machine-readable  
++    source code, which must be distributed under the terms of Sections  
++    1 and 2 above on a medium customarily used for software interchange; or,  
++  
++    b) Accompany it with a written offer, valid for at least three  
++    years, to give any third party, for a charge no more than your  
++    cost of physically performing source distribution, a complete  
++    machine-readable copy of the corresponding source code, to be  
++    distributed under the terms of Sections 1 and 2 above on a medium  
++    customarily used for software interchange; or,  
++  
++    c) Accompany it with the information you received as to the offer  
++    to distribute corresponding source code.  (This alternative is  
++    allowed only for noncommercial distribution and only if you  
++    received the program in object code or executable form with such  
++    an offer, in accord with Subsection b above.)  
++  
++The source code for a work means the preferred form of the work for  
++making modifications to it.  For an executable work, complete source  
++code means all the source code for all modules it contains, plus any  
++associated interface definition files, plus the scripts used to  
++control compilation and installation of the executable.  However, as a  
++special exception, the source code distributed need not include  
++anything that is normally distributed (in either source or binary  
++form) with the major components (compiler, kernel, and so on) of the  
++operating system on which the executable runs, unless that component  
++itself accompanies the executable.  
++  
++If distribution of executable or object code is made by offering  
++access to copy from a designated place, then offering equivalent  
++access to copy the source code from the same place counts as  
++distribution of the source code, even though third parties are not  
++compelled to copy the source along with the object code.  
++
++  4. You may not copy, modify, sublicense, or distribute the Program  
++except as expressly provided under this License.  Any attempt  
++otherwise to copy, modify, sublicense or distribute the Program is  
++void, and will automatically terminate your rights under this License.  
++However, parties who have received copies, or rights, from you under  
++this License will not have their licenses terminated so long as such  
++parties remain in full compliance.  
++  
++  5. You are not required to accept this License, since you have not  
++signed it.  However, nothing else grants you permission to modify or  
++distribute the Program or its derivative works.  These actions are  
++prohibited by law if you do not accept this License.  Therefore, by  
++modifying or distributing the Program (or any work based on the  
++Program), you indicate your acceptance of this License to do so, and  
++all its terms and conditions for copying, distributing or modifying  
++the Program or works based on it.  
++  
++  6. Each time you redistribute the Program (or any work based on the  
++Program), the recipient automatically receives a license from the  
++original licensor to copy, distribute or modify the Program subject to  
++these terms and conditions.  You may not impose any further  
++restrictions on the recipients' exercise of the rights granted herein.  
++You are not responsible for enforcing compliance by third parties to  
++this License.  
++  
++  7. If, as a consequence of a court judgment or allegation of patent  
++infringement or for any other reason (not limited to patent issues),  
++conditions are imposed on you (whether by court order, agreement or  
++otherwise) that contradict the conditions of this License, they do not  
++excuse you from the conditions of this License.  If you cannot  
++distribute so as to satisfy simultaneously your obligations under this  
++License and any other pertinent obligations, then as a consequence you  
++may not distribute the Program at all.  For example, if a patent  
++license would not permit royalty-free redistribution of the Program by  
++all those who receive copies directly or indirectly through you, then  
++the only way you could satisfy both it and this License would be to  
++refrain entirely from distribution of the Program.  
++  
++If any portion of this section is held invalid or unenforceable under  
++any particular circumstance, the balance of the section is intended to  
++apply and the section as a whole is intended to apply in other  
++circumstances.  
++  
++It is not the purpose of this section to induce you to infringe any  
++patents or other property right claims or to contest validity of any  
++such claims; this section has the sole purpose of protecting the  
++integrity of the free software distribution system, which is  
++implemented by public license practices.  Many people have made  
++generous contributions to the wide range of software distributed  
++through that system in reliance on consistent application of that  
++system; it is up to the author/donor to decide if he or she is willing  
++to distribute software through any other system and a licensee cannot  
++impose that choice.  
++  
++This section is intended to make thoroughly clear what is believed to  
++be a consequence of the rest of this License.  
++
++  8. If the distribution and/or use of the Program is restricted in  
++certain countries either by patents or by copyrighted interfaces, the  
++original copyright holder who places the Program under this License  
++may add an explicit geographical distribution limitation excluding  
++those countries, so that distribution is permitted only in or among  
++countries not thus excluded.  In such case, this License incorporates  
++the limitation as if written in the body of this License.  
++  
++  9. The Free Software Foundation may publish revised and/or new versions  
++of the General Public License from time to time.  Such new versions will  
++be similar in spirit to the present version, but may differ in detail to  
++address new problems or concerns.  
++  
++Each version is given a distinguishing version number.  If the Program  
++specifies a version number of this License which applies to it and "any  
++later version", you have the option of following the terms and conditions  
++either of that version or of any later version published by the Free  
++Software Foundation.  If the Program does not specify a version number of  
++this License, you may choose any version ever published by the Free Software  
++Foundation.  
++  
++  10. If you wish to incorporate parts of the Program into other free  
++programs whose distribution conditions are different, write to the author  
++to ask for permission.  For software which is copyrighted by the Free  
++Software Foundation, write to the Free Software Foundation; we sometimes  
++make exceptions for this.  Our decision will be guided by the two goals  
++of preserving the free status of all derivatives of our free software and  
++of promoting the sharing and reuse of software generally.  
++  
++			    NO WARRANTY  
++  
++  11. BECAUSE THE PROGRAM IS LICENSED FREE OF CHARGE, THERE IS NO WARRANTY  
++FOR THE PROGRAM, TO THE EXTENT PERMITTED BY APPLICABLE LAW.  EXCEPT WHEN  
++OTHERWISE STATED IN WRITING THE COPYRIGHT HOLDERS AND/OR OTHER PARTIES  
++PROVIDE THE PROGRAM "AS IS" WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESSED  
++OR IMPLIED, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF  
++MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.  THE ENTIRE RISK AS  
++TO THE QUALITY AND PERFORMANCE OF THE PROGRAM IS WITH YOU.  SHOULD THE  
++PROGRAM PROVE DEFECTIVE, YOU ASSUME THE COST OF ALL NECESSARY SERVICING,  
++REPAIR OR CORRECTION.  
++  
++  12. IN NO EVENT UNLESS REQUIRED BY APPLICABLE LAW OR AGREED TO IN WRITING  
++WILL ANY COPYRIGHT HOLDER, OR ANY OTHER PARTY WHO MAY MODIFY AND/OR  
++REDISTRIBUTE THE PROGRAM AS PERMITTED ABOVE, BE LIABLE TO YOU FOR DAMAGES,  
++INCLUDING ANY GENERAL, SPECIAL, INCIDENTAL OR CONSEQUENTIAL DAMAGES ARISING  
++OUT OF THE USE OR INABILITY TO USE THE PROGRAM (INCLUDING BUT NOT LIMITED  
++TO LOSS OF DATA OR DATA BEING RENDERED INACCURATE OR LOSSES SUSTAINED BY  
++YOU OR THIRD PARTIES OR A FAILURE OF THE PROGRAM TO OPERATE WITH ANY OTHER  
++PROGRAMS), EVEN IF SUCH HOLDER OR OTHER PARTY HAS BEEN ADVISED OF THE  
++POSSIBILITY OF SUCH DAMAGES.  
++  
++		     END OF TERMS AND CONDITIONS  
++
++
++	Appendix: How to Apply These Terms to Your New Programs  
++  
++  If you develop a new program, and you want it to be of the greatest  
++possible use to the public, the best way to achieve this is to make it  
++free software which everyone can redistribute and change under these terms.  
++  
++  To do so, attach the following notices to the program.  It is safest  
++to attach them to the start of each source file to most effectively  
++convey the exclusion of warranty; and each file should have at least  
++the "copyright" line and a pointer to where the full notice is found.  
++  
++    <one line to give the program's name and a brief idea of what it does.>  
++    Copyright (C) 19yy  <name of author>  
++  
++    This program is free software; you can redistribute it and/or modify  
++    it under the terms of the GNU General Public License as published by  
++    the Free Software Foundation; either version 2 of the License, or  
++    (at your option) any later version.  
++  
++    This program is distributed in the hope that it will be useful,  
++    but WITHOUT ANY WARRANTY; without even the implied warranty of  
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the  
++    GNU General Public License for more details.  
++  
++    You should have received a copy of the GNU General Public License  
++    along with this program; if not, write to the Free Software  
++    Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.  
++  
++Also add information on how to contact you by electronic and paper mail.  
++  
++If the program is interactive, make it output a short notice like this  
++when it starts in an interactive mode:  
++  
++    Gnomovision version 69, Copyright (C) 19yy name of author  
++    Gnomovision comes with ABSOLUTELY NO WARRANTY; for details type `show w'.  
++    This is free software, and you are welcome to redistribute it  
++    under certain conditions; type `show c' for details.  
++  
++The hypothetical commands `show w' and `show c' should show the appropriate  
++parts of the General Public License.  Of course, the commands you use may  
++be called something other than `show w' and `show c'; they could even be  
++mouse-clicks or menu items--whatever suits your program.  
++  
++You should also get your employer (if you work as a programmer) or your  
++school, if any, to sign a "copyright disclaimer" for the program, if  
++necessary.  Here is a sample; alter the names:  
++  
++  Yoyodyne, Inc., hereby disclaims all copyright interest in the program  
++  `Gnomovision' (which makes passes at compilers) written by James Hacker.  
++  
++  <signature of Ty Coon>, 1 April 1989  
++  Ty Coon, President of Vice  
++  
++This General Public License does not permit incorporating your program into  
++proprietary programs.  If your program is a subroutine library, you may  
++consider it more useful to permit linking proprietary applications with the  
++library.  If this is what you want to do, use the GNU Library General  
++Public License instead of this License.
++
+diff --git a/src/platform/nead1080/README.txt b/src/platform/nead1080/README.txt
+new file mode 100644
+index 0000000..9a3377a
+--- /dev/null
++++ b/src/platform/nead1080/README.txt
+@@ -0,0 +1,8 @@
++1080 Snowboarding's audio microcode ("nead" family, 24 commands) on the CPU.
++
++alist.c, alist_nead.c, audio.c, memory.c and the headers are from mupen64plus-rsp-hle
++(https://github.com/mupen64plus/mupen64plus-rsp-hle), GPL-2 (COPYING, LICENSES-mupen64plus-rsp-hle.txt).
++nead_1080.c is new: 1080's command table and the commands where its microcode differs
++from mupen's nead handlers, matched against the recompiled microcode on random command
++lists (all commands bit-exact on their own). nead_shim.c is the glue to librecomp.
++A game built with GameDesc::audio_hle_family = AudioHle::Nead1080 includes GPL-2 code.
+diff --git a/src/platform/nead1080/alist.c b/src/platform/nead1080/alist.c
+new file mode 100644
+index 0000000..cfba311
+--- /dev/null
++++ b/src/platform/nead1080/alist.c
+@@ -0,0 +1,1038 @@
++/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
++ *   Mupen64plus-rsp-hle - alist.c                                         *
++ *   Mupen64Plus homepage: https://mupen64plus.org/                        *
++ *   Copyright (C) 2014 Bobby Smiles                                       *
++ *   Copyright (C) 2009 Richard Goedeken                                   *
++ *   Copyright (C) 2002 Hacktarux                                          *
++ *                                                                         *
++ *   This program is free software; you can redistribute it and/or modify  *
++ *   it under the terms of the GNU General Public License as published by  *
++ *   the Free Software Foundation; either version 2 of the License, or     *
++ *   (at your option) any later version.                                   *
++ *                                                                         *
++ *   This program is distributed in the hope that it will be useful,       *
++ *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
++ *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
++ *   GNU General Public License for more details.                          *
++ *                                                                         *
++ *   You should have received a copy of the GNU General Public License     *
++ *   along with this program; if not, write to the                         *
++ *   Free Software Foundation, Inc.,                                       *
++ *   51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.          *
++ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
++
++#include <assert.h>
++#include <stdbool.h>
++#include <stdint.h>
++#include <string.h>
++
++#include "alist.h"
++#include "arithmetics.h"
++#include "audio.h"
++#include "hle_external.h"
++#include "hle_internal.h"
++#include "memory.h"
++
++struct ramp_t
++{
++    int64_t value;
++    int64_t step;
++    int64_t target;
++};
++
++/* local functions */
++static void swap(int16_t **a, int16_t **b)
++{
++    int16_t* tmp = *b;
++    *b = *a;
++    *a = tmp;
++}
++
++static int16_t* sample(struct hle_t* hle, unsigned pos)
++{
++    return (int16_t*)hle->alist_buffer + ((pos ^ S) & 0xfff);
++}
++
++static uint8_t* alist_u8(struct hle_t* hle, uint16_t dmem)
++{
++    return (uint8_t*)(hle->alist_buffer + ((dmem ^ S8) & 0xfff));
++}
++
++static int16_t* alist_s16(struct hle_t* hle, uint16_t dmem)
++{
++    return (int16_t*)(hle->alist_buffer + ((dmem ^ S16) & 0xfff));
++}
++
++
++static void sample_mix(int16_t* dst, int16_t src, int16_t gain)
++{
++    *dst = clamp_s16(*dst + ((src * gain) >> 15));
++}
++
++static void alist_envmix_mix(size_t n, int16_t** dst, const int16_t* gains, int16_t src)
++{
++    size_t i;
++
++    for(i = 0; i < n; ++i)
++        sample_mix(dst[i], src, gains[i]);
++}
++
++static int16_t ramp_step(struct ramp_t* ramp)
++{
++    bool target_reached;
++
++    ramp->value += ramp->step;
++
++    target_reached = (ramp->step <= 0)
++        ? (ramp->value <= ramp->target)
++        : (ramp->value >= ramp->target);
++
++    if (target_reached)
++    {
++        ramp->value = ramp->target;
++        ramp->step  = 0;
++    }
++
++    return (int16_t)(ramp->value >> 16);
++}
++
++/* global functions */
++void alist_process(struct hle_t* hle, const acmd_callback_t abi[], unsigned int abi_size)
++{
++    uint32_t w1, w2;
++    unsigned int acmd;
++
++    const uint32_t *alist = dram_u32(hle, *dmem_u32(hle, TASK_DATA_PTR));
++    const uint32_t *const alist_end = alist + (*dmem_u32(hle, TASK_DATA_SIZE) >> 2);
++
++    while (alist != alist_end) {
++        w1 = *(alist++);
++        w2 = *(alist++);
++
++        acmd = (w1 >> 24) & 0x7f;
++
++        if (acmd < abi_size)
++            (*abi[acmd])(hle, w1, w2);
++        else
++            HleWarnMessage(hle->user_defined, "Invalid ABI command %u", acmd);
++    }
++}
++
++uint32_t alist_get_address(struct hle_t* hle, uint32_t so, const uint32_t *segments, size_t n)
++{
++    uint8_t  segment = (so >> 24) & 0x3f;
++    uint32_t offset  = (so & 0xffffff);
++
++    if (segment >= n) {
++        HleWarnMessage(hle->user_defined, "Invalid segment %u", segment);
++        return offset;
++    }
++
++    return segments[segment] + offset;
++}
++
++void alist_set_address(struct hle_t* hle, uint32_t so, uint32_t *segments, size_t n)
++{
++    uint8_t  segment = (so >> 24) & 0x3f;
++    uint32_t offset  = (so & 0xffffff);
++
++    if (segment >= n) {
++        HleWarnMessage(hle->user_defined, "Invalid segment %u", segment);
++        return;
++    }
++
++    segments[segment] = offset;
++}
++
++void alist_clear(struct hle_t* hle, uint16_t dmem, uint16_t count)
++{
++    while(count != 0) {
++        *alist_u8(hle, dmem++) = 0;
++        --count;
++    }
++}
++
++void alist_load(struct hle_t* hle, uint16_t dmem, uint32_t address, uint16_t count)
++{
++    /* enforce DMA alignment constraints */
++    dmem    &= ~3;
++    address &= ~7;
++    count = align(count, 8);
++    memcpy(hle->alist_buffer + dmem, hle->dram + address, count);
++}
++
++void alist_save(struct hle_t* hle, uint16_t dmem, uint32_t address, uint16_t count)
++{
++    /* enforce DMA alignment constraints */
++    dmem    &= ~3;
++    address &= ~7;
++    count = align(count, 8);
++    memcpy(hle->dram + address, hle->alist_buffer + dmem, count);
++}
++
++void alist_move(struct hle_t* hle, uint16_t dmemo, uint16_t dmemi, uint16_t count)
++{
++    while (count != 0) {
++        *alist_u8(hle, dmemo++) = *alist_u8(hle, dmemi++);
++        --count;
++    }
++}
++
++void alist_copy_every_other_sample(struct hle_t* hle, uint16_t dmemo, uint16_t dmemi, uint16_t count)
++{
++    while (count != 0) {
++        *alist_s16(hle, dmemo) = *alist_s16(hle, dmemi);
++        dmemo += 2;
++        dmemi += 4;
++        --count;
++    }
++}
++
++void alist_repeat64(struct hle_t* hle, uint16_t dmemo, uint16_t dmemi, uint8_t count)
++{
++    uint16_t buffer[64];
++
++    memcpy(buffer, hle->alist_buffer + dmemi, 128);
++
++    while(count != 0) {
++        memcpy(hle->alist_buffer + dmemo, buffer, 128);
++        dmemo += 128;
++        --count;
++    }
++}
++
++void alist_copy_blocks(struct hle_t* hle, uint16_t dmemo, uint16_t dmemi, uint16_t block_size, uint8_t count)
++{
++    int block_left = count;
++
++    do
++    {
++        int bytes_left = block_size;
++
++        do
++        {
++            memcpy(hle->alist_buffer + dmemo, hle->alist_buffer + dmemi, 0x20);
++            bytes_left -= 0x20;
++
++            dmemi += 0x20;
++            dmemo += 0x20;
++
++        } while(bytes_left > 0);
++
++        --block_left;
++    } while(block_left > 0);
++}
++
++void alist_interleave(struct hle_t* hle, uint16_t dmemo, uint16_t left, uint16_t right, uint16_t count)
++{
++    uint16_t       *dst  = (uint16_t*)(hle->alist_buffer + dmemo);
++    const uint16_t *srcL = (uint16_t*)(hle->alist_buffer + left);
++    const uint16_t *srcR = (uint16_t*)(hle->alist_buffer + right);
++
++    count >>= 2;
++
++    while(count != 0) {
++        uint16_t l1 = *(srcL++);
++        uint16_t l2 = *(srcL++);
++        uint16_t r1 = *(srcR++);
++        uint16_t r2 = *(srcR++);
++
++#ifdef M64P_BIG_ENDIAN
++        *(dst++) = l1;
++        *(dst++) = r1;
++        *(dst++) = l2;
++        *(dst++) = r2;
++#else
++        *(dst++) = r2;
++        *(dst++) = l2;
++        *(dst++) = r1;
++        *(dst++) = l1;
++#endif
++        --count;
++    }
++}
++
++
++void alist_envmix_exp(
++        struct hle_t* hle,
++        bool init,
++        bool aux,
++        uint16_t dmem_dl, uint16_t dmem_dr,
++        uint16_t dmem_wl, uint16_t dmem_wr,
++        uint16_t dmemi, uint16_t count,
++        int16_t dry, int16_t wet,
++        const int16_t *vol,
++        const int16_t *target,
++        const int32_t *rate,
++        uint32_t address)
++{
++    size_t n = (aux) ? 4 : 2;
++
++    const int16_t* const in = (int16_t*)(hle->alist_buffer + dmemi);
++    int16_t* const dl = (int16_t*)(hle->alist_buffer + dmem_dl);
++    int16_t* const dr = (int16_t*)(hle->alist_buffer + dmem_dr);
++    int16_t* const wl = (int16_t*)(hle->alist_buffer + dmem_wl);
++    int16_t* const wr = (int16_t*)(hle->alist_buffer + dmem_wr);
++
++    struct ramp_t ramps[2];
++    int32_t exp_seq[2];
++    int32_t exp_rates[2];
++
++    uint32_t ptr = 0;
++    int x, y;
++    short save_buffer[40];
++
++    memcpy((uint8_t *)save_buffer, (hle->dram + address), sizeof(save_buffer));
++    if (init) {
++        ramps[0].value  = (vol[0] << 16);
++        ramps[1].value  = (vol[1] << 16);
++        ramps[0].target = (target[0] << 16);
++        ramps[1].target = (target[1] << 16);
++        exp_rates[0]    = rate[0];
++        exp_rates[1]    = rate[1];
++        exp_seq[0]      = (vol[0] * rate[0]);
++        exp_seq[1]      = (vol[1] * rate[1]);
++    } else {
++        wet             = *(int16_t *)(save_buffer +  0); /* 0-1 */
++        dry             = *(int16_t *)(save_buffer +  2); /* 2-3 */
++        ramps[0].target = *(int32_t *)(save_buffer +  4); /* 4-5 */
++        ramps[1].target = *(int32_t *)(save_buffer +  6); /* 6-7 */
++        exp_rates[0]    = *(int32_t *)(save_buffer +  8); /* 8-9 (save_buffer is a 16bit pointer) */
++        exp_rates[1]    = *(int32_t *)(save_buffer + 10); /* 10-11 */
++        exp_seq[0]      = *(int32_t *)(save_buffer + 12); /* 12-13 */
++        exp_seq[1]      = *(int32_t *)(save_buffer + 14); /* 14-15 */
++        ramps[0].value  = *(int32_t *)(save_buffer + 16); /* 12-13 */
++        ramps[1].value  = *(int32_t *)(save_buffer + 18); /* 14-15 */
++    }
++
++    /* init which ensure ramp.step != 0 iff ramp.value == ramp.target */
++    ramps[0].step = ramps[0].target - ramps[0].value;
++    ramps[1].step = ramps[1].target - ramps[1].value;
++
++    for (y = 0; y < count; y += 16) {
++
++        if (ramps[0].step != 0)
++        {
++            exp_seq[0] = ((int64_t)exp_seq[0]*(int64_t)exp_rates[0]) >> 16;
++            ramps[0].step = (exp_seq[0] - ramps[0].value) >> 3;
++        }
++
++        if (ramps[1].step != 0)
++        {
++            exp_seq[1] = ((int64_t)exp_seq[1]*(int64_t)exp_rates[1]) >> 16;
++            ramps[1].step = (exp_seq[1] - ramps[1].value) >> 3;
++        }
++
++        for (x = 0; x < 8; ++x) {
++            int16_t  gains[4];
++            int16_t* buffers[4];
++            int16_t l_vol = ramp_step(&ramps[0]);
++            int16_t r_vol = ramp_step(&ramps[1]);
++
++            buffers[0] = dl + (ptr^S);
++            buffers[1] = dr + (ptr^S);
++            buffers[2] = wl + (ptr^S);
++            buffers[3] = wr + (ptr^S);
++
++            gains[0] = clamp_s16((l_vol * dry + 0x4000) >> 15);
++            gains[1] = clamp_s16((r_vol * dry + 0x4000) >> 15);
++            gains[2] = clamp_s16((l_vol * wet + 0x4000) >> 15);
++            gains[3] = clamp_s16((r_vol * wet + 0x4000) >> 15);
++
++            alist_envmix_mix(n, buffers, gains, in[ptr^S]);
++            ++ptr;
++        }
++    }
++
++    *(int16_t *)(save_buffer +  0) = wet;               /* 0-1 */
++    *(int16_t *)(save_buffer +  2) = dry;               /* 2-3 */
++    *(int32_t *)(save_buffer +  4) = (int32_t)ramps[0].target;   /* 4-5 */
++    *(int32_t *)(save_buffer +  6) = (int32_t)ramps[1].target;   /* 6-7 */
++    *(int32_t *)(save_buffer +  8) = exp_rates[0];      /* 8-9 (save_buffer is a 16bit pointer) */
++    *(int32_t *)(save_buffer + 10) = exp_rates[1];      /* 10-11 */
++    *(int32_t *)(save_buffer + 12) = exp_seq[0];        /* 12-13 */
++    *(int32_t *)(save_buffer + 14) = exp_seq[1];        /* 14-15 */
++    *(int32_t *)(save_buffer + 16) = (int32_t)ramps[0].value;    /* 12-13 */
++    *(int32_t *)(save_buffer + 18) = (int32_t)ramps[1].value;    /* 14-15 */
++    memcpy(hle->dram + address, (uint8_t *)save_buffer, sizeof(save_buffer));
++}
++
++void alist_envmix_ge(
++        struct hle_t* hle,
++        bool init,
++        bool aux,
++        uint16_t dmem_dl, uint16_t dmem_dr,
++        uint16_t dmem_wl, uint16_t dmem_wr,
++        uint16_t dmemi, uint16_t count,
++        int16_t dry, int16_t wet,
++        const int16_t *vol,
++        const int16_t *target,
++        const int32_t *rate,
++        uint32_t address)
++{
++    unsigned k;
++    size_t n = (aux) ? 4 : 2;
++
++    const int16_t* const in = (int16_t*)(hle->alist_buffer + dmemi);
++    int16_t* const dl = (int16_t*)(hle->alist_buffer + dmem_dl);
++    int16_t* const dr = (int16_t*)(hle->alist_buffer + dmem_dr);
++    int16_t* const wl = (int16_t*)(hle->alist_buffer + dmem_wl);
++    int16_t* const wr = (int16_t*)(hle->alist_buffer + dmem_wr);
++
++    struct ramp_t ramps[2];
++    short save_buffer[40];
++
++    memcpy((uint8_t *)save_buffer, (hle->dram + address), 80);
++    if (init) {
++        ramps[0].value  = (vol[0] << 16);
++        ramps[1].value  = (vol[1] << 16);
++        ramps[0].target = (target[0] << 16);
++        ramps[1].target = (target[1] << 16);
++        ramps[0].step   = rate[0] / 8;
++        ramps[1].step   = rate[1] / 8;
++    } else {
++        wet             = *(int16_t *)(save_buffer +  0);   /* 0-1 */
++        dry             = *(int16_t *)(save_buffer +  2);   /* 2-3 */
++        ramps[0].target = *(int32_t *)(save_buffer +  4);   /* 4-5 */
++        ramps[1].target = *(int32_t *)(save_buffer +  6);   /* 6-7 */
++        ramps[0].step   = *(int32_t *)(save_buffer +  8);   /* 8-9 (save_buffer is a 16bit pointer) */
++        ramps[1].step   = *(int32_t *)(save_buffer + 10);   /* 10-11 */
++        /*                *(int32_t *)(save_buffer + 12);*/ /* 12-13 */
++        /*                *(int32_t *)(save_buffer + 14);*/ /* 14-15 */
++        ramps[0].value  = *(int32_t *)(save_buffer + 16);   /* 12-13 */
++        ramps[1].value  = *(int32_t *)(save_buffer + 18);   /* 14-15 */
++    }
++
++    count >>= 1;
++    for (k = 0; k < count; ++k) {
++        int16_t  gains[4];
++        int16_t* buffers[4];
++        int16_t l_vol = ramp_step(&ramps[0]);
++        int16_t r_vol = ramp_step(&ramps[1]);
++
++        buffers[0] = dl + (k^S);
++        buffers[1] = dr + (k^S);
++        buffers[2] = wl + (k^S);
++        buffers[3] = wr + (k^S);
++
++        gains[0] = clamp_s16((l_vol * dry + 0x4000) >> 15);
++        gains[1] = clamp_s16((r_vol * dry + 0x4000) >> 15);
++        gains[2] = clamp_s16((l_vol * wet + 0x4000) >> 15);
++        gains[3] = clamp_s16((r_vol * wet + 0x4000) >> 15);
++
++        alist_envmix_mix(n, buffers, gains, in[k^S]);
++    }
++
++    *(int16_t *)(save_buffer +  0) = wet;               /* 0-1 */
++    *(int16_t *)(save_buffer +  2) = dry;               /* 2-3 */
++    *(int32_t *)(save_buffer +  4) = (int32_t)ramps[0].target;   /* 4-5 */
++    *(int32_t *)(save_buffer +  6) = (int32_t)ramps[1].target;   /* 6-7 */
++    *(int32_t *)(save_buffer +  8) = (int32_t)ramps[0].step;     /* 8-9 (save_buffer is a 16bit pointer) */
++    *(int32_t *)(save_buffer + 10) = (int32_t)ramps[1].step;     /* 10-11 */
++    /**(int32_t *)(save_buffer + 12);*/                 /* 12-13 */
++    /**(int32_t *)(save_buffer + 14);*/                 /* 14-15 */
++    *(int32_t *)(save_buffer + 16) = (int32_t)ramps[0].value;    /* 12-13 */
++    *(int32_t *)(save_buffer + 18) = (int32_t)ramps[1].value;    /* 14-15 */
++    memcpy(hle->dram + address, (uint8_t *)save_buffer, 80);
++}
++
++void alist_envmix_lin(
++        struct hle_t* hle,
++        bool init,
++        uint16_t dmem_dl, uint16_t dmem_dr,
++        uint16_t dmem_wl, uint16_t dmem_wr,
++        uint16_t dmemi, uint16_t count,
++        int16_t dry, int16_t wet,
++        const int16_t *vol,
++        const int16_t *target,
++        const int32_t *rate,
++        uint32_t address)
++{
++    size_t k;
++    struct ramp_t ramps[2];
++    int16_t save_buffer[40];
++
++    const int16_t * const in = (int16_t*)(hle->alist_buffer + dmemi);
++    int16_t* const dl = (int16_t*)(hle->alist_buffer + dmem_dl);
++    int16_t* const dr = (int16_t*)(hle->alist_buffer + dmem_dr);
++    int16_t* const wl = (int16_t*)(hle->alist_buffer + dmem_wl);
++    int16_t* const wr = (int16_t*)(hle->alist_buffer + dmem_wr);
++
++    memcpy((uint8_t *)save_buffer, hle->dram + address, 80);
++    if (init) {
++        ramps[0].step   = rate[0] / 8;
++        ramps[0].value  = (vol[0] << 16);
++        ramps[0].target = (target[0] << 16);
++        ramps[1].step   = rate[1] / 8;
++        ramps[1].value  = (vol[1] << 16);
++        ramps[1].target = (target[1] << 16);
++    }
++    else {
++        wet             = *(int16_t *)(save_buffer +  0); /* 0-1 */
++        dry             = *(int16_t *)(save_buffer +  2); /* 2-3 */
++        ramps[0].target = *(int16_t *)(save_buffer +  4) << 16; /* 4-5 */
++        ramps[1].target = *(int16_t *)(save_buffer +  6) << 16; /* 6-7 */
++        ramps[0].step   = *(int32_t *)(save_buffer +  8); /* 8-9 (save_buffer is a 16bit pointer) */
++        ramps[1].step   = *(int32_t *)(save_buffer + 10); /* 10-11 */
++        ramps[0].value  = *(int32_t *)(save_buffer + 16); /* 16-17 */
++        ramps[1].value  = *(int32_t *)(save_buffer + 18); /* 16-17 */
++    }
++
++    count >>= 1;
++    for(k = 0; k < count; ++k) {
++        int16_t  gains[4];
++        int16_t* buffers[4];
++        int16_t l_vol = ramp_step(&ramps[0]);
++        int16_t r_vol = ramp_step(&ramps[1]);
++
++        buffers[0] = dl + (k^S);
++        buffers[1] = dr + (k^S);
++        buffers[2] = wl + (k^S);
++        buffers[3] = wr + (k^S);
++
++        gains[0] = clamp_s16((l_vol * dry + 0x4000) >> 15);
++        gains[1] = clamp_s16((r_vol * dry + 0x4000) >> 15);
++        gains[2] = clamp_s16((l_vol * wet + 0x4000) >> 15);
++        gains[3] = clamp_s16((r_vol * wet + 0x4000) >> 15);
++
++        alist_envmix_mix(4, buffers, gains, in[k^S]);
++    }
++
++    *(int16_t *)(save_buffer +  0) = wet;            /* 0-1 */
++    *(int16_t *)(save_buffer +  2) = dry;            /* 2-3 */
++    *(int16_t *)(save_buffer +  4) = (int16_t)(ramps[0].target >> 16); /* 4-5 */
++    *(int16_t *)(save_buffer +  6) = (int16_t)(ramps[1].target >> 16); /* 6-7 */
++    *(int32_t *)(save_buffer +  8) = (int32_t)ramps[0].step;  /* 8-9 (save_buffer is a 16bit pointer) */
++    *(int32_t *)(save_buffer + 10) = (int32_t)ramps[1].step;  /* 10-11 */
++    *(int32_t *)(save_buffer + 16) = (int32_t)ramps[0].value; /* 16-17 */
++    *(int32_t *)(save_buffer + 18) = (int32_t)ramps[1].value; /* 18-19 */
++    memcpy(hle->dram + address, (uint8_t *)save_buffer, 80);
++}
++
++void alist_envmix_nead(
++        struct hle_t* hle,
++        bool swap_wet_LR,
++        uint16_t dmem_dl,
++        uint16_t dmem_dr,
++        uint16_t dmem_wl,
++        uint16_t dmem_wr,
++        uint16_t dmemi,
++        unsigned count,
++        uint16_t *env_values,
++        uint16_t *env_steps,
++        const int16_t *xors)
++{
++    int16_t *in = (int16_t*)(hle->alist_buffer + dmemi);
++    int16_t *dl = (int16_t*)(hle->alist_buffer + dmem_dl);
++    int16_t *dr = (int16_t*)(hle->alist_buffer + dmem_dr);
++    int16_t *wl = (int16_t*)(hle->alist_buffer + dmem_wl);
++    int16_t *wr = (int16_t*)(hle->alist_buffer + dmem_wr);
++
++    /* make sure count is a multiple of 8 */
++    count = align(count, 8);
++
++    if (swap_wet_LR)
++        swap(&wl, &wr);
++
++    while (count != 0) {
++        size_t i;
++        for(i = 0; i < 8; ++i) {
++            int16_t l  = (((int32_t)in[i^S] * (uint32_t)env_values[0]) >> 16) ^ xors[0];
++            int16_t r  = (((int32_t)in[i^S] * (uint32_t)env_values[1]) >> 16) ^ xors[1];
++            int16_t l2 = (((int32_t)l * (uint32_t)env_values[2]) >> 16) ^ xors[2];
++            int16_t r2 = (((int32_t)r * (uint32_t)env_values[2]) >> 16) ^ xors[3];
++
++            dl[i^S] = clamp_s16(dl[i^S] + l);
++            dr[i^S] = clamp_s16(dr[i^S] + r);
++            wl[i^S] = clamp_s16(wl[i^S] + l2);
++            wr[i^S] = clamp_s16(wr[i^S] + r2);
++        }
++
++        env_values[0] += env_steps[0];
++        env_values[1] += env_steps[1];
++        env_values[2] += env_steps[2];
++
++        dl += 8;
++        dr += 8;
++        wl += 8;
++        wr += 8;
++        in += 8;
++        count -= 8;
++    }
++}
++
++
++void alist_mix(struct hle_t* hle, uint16_t dmemo, uint16_t dmemi, uint16_t count, int16_t gain)
++{
++    int16_t       *dst = (int16_t*)(hle->alist_buffer + dmemo);
++    const int16_t *src = (int16_t*)(hle->alist_buffer + dmemi);
++
++    count >>= 1;
++
++    while(count != 0) {
++        sample_mix(dst, *src, gain);
++
++        ++dst;
++        ++src;
++        --count;
++    }
++}
++
++void alist_multQ44(struct hle_t* hle, uint16_t dmem, uint16_t count, int8_t gain)
++{
++    int16_t *dst = (int16_t*)(hle->alist_buffer + dmem);
++
++    count >>= 1;
++
++    while(count != 0) {
++        *dst = clamp_s16(*dst * gain >> 4);
++
++        ++dst;
++        --count;
++    }
++}
++
++void alist_add(struct hle_t* hle, uint16_t dmemo, uint16_t dmemi, uint16_t count)
++{
++    int16_t       *dst = (int16_t*)(hle->alist_buffer + dmemo);
++    const int16_t *src = (int16_t*)(hle->alist_buffer + dmemi);
++
++    count >>= 1;
++
++    while(count != 0) {
++        *dst = clamp_s16(*dst + *src);
++
++        ++dst;
++        ++src;
++        --count;
++    }
++}
++
++static void alist_resample_reset(struct hle_t* hle, uint16_t pos, uint32_t* pitch_accu)
++{
++    unsigned k;
++
++    for(k = 0; k < 4; ++k)
++        *sample(hle, pos + k) = 0;
++
++    *pitch_accu = 0;
++}
++
++static void alist_resample_load(struct hle_t* hle, uint32_t address, uint16_t pos, uint32_t* pitch_accu)
++{
++    *sample(hle, pos + 0) = *dram_u16(hle, address + 0);
++    *sample(hle, pos + 1) = *dram_u16(hle, address + 2);
++    *sample(hle, pos + 2) = *dram_u16(hle, address + 4);
++    *sample(hle, pos + 3) = *dram_u16(hle, address + 6);
++
++    *pitch_accu = *dram_u16(hle, address + 8);
++}
++
++static void alist_resample_save(struct hle_t* hle, uint32_t address, uint16_t pos, uint32_t pitch_accu)
++{
++    *dram_u16(hle, address + 0) = *sample(hle, pos + 0);
++    *dram_u16(hle, address + 2) = *sample(hle, pos + 1);
++    *dram_u16(hle, address + 4) = *sample(hle, pos + 2);
++    *dram_u16(hle, address + 6) = *sample(hle, pos + 3);
++
++    *dram_u16(hle, address + 8) = pitch_accu;
++}
++
++void alist_resample(
++        struct hle_t* hle,
++        bool init,
++        bool flag2,
++        uint16_t dmemo,
++        uint16_t dmemi,
++        uint16_t count,
++        uint32_t pitch,     /* Q16.16 */
++        uint32_t address)
++{
++    uint32_t pitch_accu;
++
++    uint16_t ipos = dmemi >> 1;
++    uint16_t opos = dmemo >> 1;
++    count >>= 1;
++    ipos -= 4;
++
++    if (flag2)
++        HleWarnMessage(hle->user_defined, "alist_resample: flag2 is not implemented");
++
++    if (init)
++        alist_resample_reset(hle, ipos, &pitch_accu);
++    else
++        alist_resample_load(hle, address, ipos, &pitch_accu);
++
++    while (count != 0) {
++        const int16_t* lut = RESAMPLE_LUT + ((pitch_accu & 0xfc00) >> 8);
++
++        *sample(hle, opos++) = clamp_s16( (
++            (*sample(hle, ipos    ) * lut[0]) +
++            (*sample(hle, ipos + 1) * lut[1]) +
++            (*sample(hle, ipos + 2) * lut[2]) +
++            (*sample(hle, ipos + 3) * lut[3]) ) >> 15);
++
++        pitch_accu += pitch;
++        ipos += (pitch_accu >> 16);
++        pitch_accu &= 0xffff;
++        --count;
++    }
++
++    alist_resample_save(hle, address, ipos, pitch_accu);
++}
++
++void alist_resample_zoh(
++        struct hle_t* hle,
++        uint16_t dmemo,
++        uint16_t dmemi,
++        uint16_t count,
++        uint32_t pitch,
++        uint32_t pitch_accu)
++{
++    uint16_t ipos = dmemi >> 1;
++    uint16_t opos = dmemo >> 1;
++    count >>= 1;
++
++    while(count != 0) {
++
++        *sample(hle, opos++) = *sample(hle, ipos);
++
++        pitch_accu += pitch;
++        ipos += (pitch_accu >> 16);
++        pitch_accu &= 0xffff;
++        --count;
++    }
++}
++
++typedef unsigned int (*adpcm_predict_frame_t)(struct hle_t* hle,
++                                              int16_t* dst, uint16_t dmemi, unsigned char scale);
++
++static unsigned int adpcm_predict_frame_4bits(struct hle_t* hle,
++                                              int16_t* dst, uint16_t dmemi, unsigned char scale)
++{
++    unsigned int i;
++    unsigned int rshift = (scale < 12) ? 12 - scale : 0;
++
++    for(i = 0; i < 8; ++i) {
++        uint8_t byte = *alist_u8(hle, dmemi++);
++
++        *(dst++) = adpcm_predict_sample(byte, 0xf0,  8, rshift);
++        *(dst++) = adpcm_predict_sample(byte, 0x0f, 12, rshift);
++    }
++
++    return 8;
++}
++
++static unsigned int adpcm_predict_frame_2bits(struct hle_t* hle,
++                                              int16_t* dst, uint16_t dmemi, unsigned char scale)
++{
++    unsigned int i;
++    unsigned int rshift = (scale < 14) ? 14 - scale : 0;
++
++    for(i = 0; i < 4; ++i) {
++        uint8_t byte = *alist_u8(hle, dmemi++);
++
++        *(dst++) = adpcm_predict_sample(byte, 0xc0,  8, rshift);
++        *(dst++) = adpcm_predict_sample(byte, 0x30, 10, rshift);
++        *(dst++) = adpcm_predict_sample(byte, 0x0c, 12, rshift);
++        *(dst++) = adpcm_predict_sample(byte, 0x03, 14, rshift);
++    }
++
++    return 4;
++}
++
++void alist_adpcm(
++        struct hle_t* hle,
++        bool init,
++        bool loop,
++        bool two_bit_per_sample,
++        uint16_t dmemo,
++        uint16_t dmemi,
++        uint16_t count,
++        const int16_t* codebook,
++        uint32_t loop_address,
++        uint32_t last_frame_address)
++{
++    int16_t last_frame[16];
++    size_t i;
++
++    adpcm_predict_frame_t predict_frame = (two_bit_per_sample)
++        ? adpcm_predict_frame_2bits
++        : adpcm_predict_frame_4bits;
++
++    assert((count & 0x1f) == 0);
++
++    if (init)
++        memset(last_frame, 0, 16*sizeof(last_frame[0]));
++    else
++        dram_load_u16(hle, (uint16_t*)last_frame, (loop) ? loop_address : last_frame_address, 16);
++
++    for(i = 0; i < 16; ++i, dmemo += 2)
++        *alist_s16(hle, dmemo) = last_frame[i];
++
++    while (count != 0) {
++        int16_t frame[16];
++        uint8_t code = *alist_u8(hle, dmemi++);
++        unsigned char scale = (code & 0xf0) >> 4;
++        const int16_t* const cb_entry = codebook + ((code & 0xf) << 4);
++
++        dmemi += predict_frame(hle, frame, dmemi, scale);
++
++        adpcm_compute_residuals(last_frame    , frame    , cb_entry, last_frame + 14, 8);
++        adpcm_compute_residuals(last_frame + 8, frame + 8, cb_entry, last_frame + 6 , 8);
++
++        for(i = 0; i < 16; ++i, dmemo += 2)
++            *alist_s16(hle, dmemo) = last_frame[i];
++
++        count -= 32;
++    }
++
++    dram_store_u16(hle, (uint16_t*)last_frame, last_frame_address, 16);
++}
++
++
++void alist_filter(
++        struct hle_t* hle,
++        uint16_t dmem,
++        uint16_t count,
++        uint32_t address,
++        const uint32_t* lut_address)
++{
++    int x;
++    int16_t outbuff[0x3c0];
++    int16_t *outp = outbuff;
++
++    int16_t* const lutt6 = (int16_t*)(hle->dram + lut_address[0]);
++    int16_t* const lutt5 = (int16_t*)(hle->dram + lut_address[1]);
++
++    int16_t* in1 = (int16_t*)(hle->dram + address);
++    int16_t* in2 = (int16_t*)(hle->alist_buffer + dmem);
++
++
++    for (x = 0; x < 8; ++x) {
++        int32_t v = (lutt5[x] + lutt6[x]) >> 1;
++        lutt5[x] = lutt6[x] = v;
++    }
++
++    for (x = 0; x < count; x += 16) {
++        int32_t v[8];
++
++        v[1] =  in1[0] * lutt6[6];
++        v[1] += in1[3] * lutt6[7];
++        v[1] += in1[2] * lutt6[4];
++        v[1] += in1[5] * lutt6[5];
++        v[1] += in1[4] * lutt6[2];
++        v[1] += in1[7] * lutt6[3];
++        v[1] += in1[6] * lutt6[0];
++        v[1] += in2[1] * lutt6[1]; /* 1 */
++
++        v[0] =  in1[3] * lutt6[6];
++        v[0] += in1[2] * lutt6[7];
++        v[0] += in1[5] * lutt6[4];
++        v[0] += in1[4] * lutt6[5];
++        v[0] += in1[7] * lutt6[2];
++        v[0] += in1[6] * lutt6[3];
++        v[0] += in2[1] * lutt6[0];
++        v[0] += in2[0] * lutt6[1];
++
++        v[3] =  in1[2] * lutt6[6];
++        v[3] += in1[5] * lutt6[7];
++        v[3] += in1[4] * lutt6[4];
++        v[3] += in1[7] * lutt6[5];
++        v[3] += in1[6] * lutt6[2];
++        v[3] += in2[1] * lutt6[3];
++        v[3] += in2[0] * lutt6[0];
++        v[3] += in2[3] * lutt6[1];
++
++        v[2] =  in1[5] * lutt6[6];
++        v[2] += in1[4] * lutt6[7];
++        v[2] += in1[7] * lutt6[4];
++        v[2] += in1[6] * lutt6[5];
++        v[2] += in2[1] * lutt6[2];
++        v[2] += in2[0] * lutt6[3];
++        v[2] += in2[3] * lutt6[0];
++        v[2] += in2[2] * lutt6[1];
++
++        v[5] =  in1[4] * lutt6[6];
++        v[5] += in1[7] * lutt6[7];
++        v[5] += in1[6] * lutt6[4];
++        v[5] += in2[1] * lutt6[5];
++        v[5] += in2[0] * lutt6[2];
++        v[5] += in2[3] * lutt6[3];
++        v[5] += in2[2] * lutt6[0];
++        v[5] += in2[5] * lutt6[1];
++
++        v[4] =  in1[7] * lutt6[6];
++        v[4] += in1[6] * lutt6[7];
++        v[4] += in2[1] * lutt6[4];
++        v[4] += in2[0] * lutt6[5];
++        v[4] += in2[3] * lutt6[2];
++        v[4] += in2[2] * lutt6[3];
++        v[4] += in2[5] * lutt6[0];
++        v[4] += in2[4] * lutt6[1];
++
++        v[7] =  in1[6] * lutt6[6];
++        v[7] += in2[1] * lutt6[7];
++        v[7] += in2[0] * lutt6[4];
++        v[7] += in2[3] * lutt6[5];
++        v[7] += in2[2] * lutt6[2];
++        v[7] += in2[5] * lutt6[3];
++        v[7] += in2[4] * lutt6[0];
++        v[7] += in2[7] * lutt6[1];
++
++        v[6] =  in2[1] * lutt6[6];
++        v[6] += in2[0] * lutt6[7];
++        v[6] += in2[3] * lutt6[4];
++        v[6] += in2[2] * lutt6[5];
++        v[6] += in2[5] * lutt6[2];
++        v[6] += in2[4] * lutt6[3];
++        v[6] += in2[7] * lutt6[0];
++        v[6] += in2[6] * lutt6[1];
++
++        outp[1] = ((v[1] + 0x4000) >> 15);
++        outp[0] = ((v[0] + 0x4000) >> 15);
++        outp[3] = ((v[3] + 0x4000) >> 15);
++        outp[2] = ((v[2] + 0x4000) >> 15);
++        outp[5] = ((v[5] + 0x4000) >> 15);
++        outp[4] = ((v[4] + 0x4000) >> 15);
++        outp[7] = ((v[7] + 0x4000) >> 15);
++        outp[6] = ((v[6] + 0x4000) >> 15);
++        in1 = in2;
++        in2 += 8;
++        outp += 8;
++    }
++
++    memcpy(hle->dram + address, in2 - 8, 16);
++    memcpy(hle->alist_buffer + dmem, outbuff, count);
++}
++
++void alist_polef(
++        struct hle_t* hle,
++        bool init,
++        uint16_t dmemo,
++        uint16_t dmemi,
++        uint16_t count,
++        uint16_t gain,
++        int16_t* table,
++        uint32_t address)
++{
++    int16_t *dst = (int16_t*)(hle->alist_buffer + dmemo);
++
++    const int16_t* const h1 = table;
++          int16_t* const h2 = table + 8;
++
++    unsigned i;
++    int16_t l1, l2;
++    int16_t h2_before[8];
++
++    count = align(count, 16);
++
++    if (init) {
++        l1 = 0;
++        l2 = 0;
++    }
++    else {
++        l1 = *dram_u16(hle, address + 4);
++        l2 = *dram_u16(hle, address + 6);
++    }
++
++    for(i = 0; i < 8; ++i) {
++        h2_before[i] = h2[i];
++        h2[i] = (((int32_t)h2[i] * gain) >> 14);
++    }
++
++    do
++    {
++        int16_t frame[8];
++
++        for(i = 0; i < 8; ++i, dmemi += 2)
++            frame[i] = *alist_s16(hle, dmemi);
++
++        for(i = 0; i < 8; ++i) {
++            int32_t accu = frame[i] * gain;
++            accu += h1[i]*l1 + h2_before[i]*l2 + rdot(i, h2, frame);
++            dst[i^S] = clamp_s16(accu >> 14);
++        }
++
++        l1 = dst[6^S];
++        l2 = dst[7^S];
++
++        dst += 8;
++        count -= 16;
++    } while (count != 0);
++
++    dram_store_u32(hle, (uint32_t*)(dst - 4), address, 2);
++}
++
++void alist_iirf(
++        struct hle_t* hle,
++        bool init,
++        uint16_t dmemo,
++        uint16_t dmemi,
++        uint16_t count,
++        int16_t* table,
++        uint32_t address)
++{
++    int16_t *dst = (int16_t*)(hle->alist_buffer + dmemo);
++    int32_t i, prev;
++    int16_t frame[8];
++    int16_t ibuf[4];
++    uint16_t index = 7;
++
++
++    count = align(count, 16);
++
++    if(init)
++    {
++        for(i = 0; i < 8; ++i)
++            frame[i] = 0;
++        ibuf[1] = 0;
++        ibuf[2] = 0;
++    }
++    else
++    {
++        frame[6] = *dram_u16(hle, address + 4);
++        frame[7] = *dram_u16(hle, address + 6);
++        ibuf[1] = (int16_t)*dram_u16(hle, address + 8);
++        ibuf[2] = (int16_t)*dram_u16(hle, address + 10);
++    }
++
++    prev = vmulf(table[9], frame[6]) * 2;
++    do
++    {
++        for(i = 0; i < 8; ++i)
++        {
++            int32_t accu;
++            ibuf[index&3] = *alist_s16(hle, dmemi);
++
++            accu = prev + vmulf(table[0], ibuf[index&3]) + vmulf(table[1], ibuf[(index-1)&3]) + vmulf(table[0], ibuf[(index-2)&3]);
++            accu += vmulf(table[8], frame[index]) * 2;
++            prev = vmulf(table[9], frame[index]) * 2;
++            dst[i^S] = frame[i] = accu;
++
++            index=(index+1)&7;
++            dmemi += 2;
++        }
++        dst += 8;
++        count -= 0x10;
++    } while (count > 0);
++
++    dram_store_u16(hle, (uint16_t*)&frame[6], address + 4, 2);
++    dram_store_u16(hle, (uint16_t*)&ibuf[(index-2)&3], address+8, 1);
++    dram_store_u16(hle, (uint16_t*)&ibuf[(index-1)&3], address+10, 1);
++}
++
++/* Perform a clamped gain, then attenuate it back by an amount */
++void alist_overload(struct hle_t* hle, uint16_t dmem, int16_t count, int16_t gain, uint16_t attenuation)
++{
++    int16_t accu;
++    int16_t * sample = (int16_t*)(hle->alist_buffer + dmem);
++
++    while (count != 0)
++    {
++        accu = clamp_s16(*sample * gain);
++        *sample = (accu * attenuation) >> 16;
++        sample++;
++        count --;
++    }
++}
+diff --git a/src/platform/nead1080/alist.h b/src/platform/nead1080/alist.h
+new file mode 100644
+index 0000000..9db985e
+--- /dev/null
++++ b/src/platform/nead1080/alist.h
+@@ -0,0 +1,177 @@
++/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
++ *   Mupen64plus-rsp-hle - alist.h                                         *
++ *   Mupen64Plus homepage: https://mupen64plus.org/                        *
++ *   Copyright (C) 2014 Bobby Smiles                                       *
++ *                                                                         *
++ *   This program is free software; you can redistribute it and/or modify  *
++ *   it under the terms of the GNU General Public License as published by  *
++ *   the Free Software Foundation; either version 2 of the License, or     *
++ *   (at your option) any later version.                                   *
++ *                                                                         *
++ *   This program is distributed in the hope that it will be useful,       *
++ *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
++ *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
++ *   GNU General Public License for more details.                          *
++ *                                                                         *
++ *   You should have received a copy of the GNU General Public License     *
++ *   along with this program; if not, write to the                         *
++ *   Free Software Foundation, Inc.,                                       *
++ *   51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.          *
++ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
++
++#ifndef ALIST_INTERNAL_H
++#define ALIST_INTERNAL_H
++
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++
++struct hle_t;
++
++typedef void (*acmd_callback_t)(struct hle_t* hle, uint32_t w1, uint32_t w2);
++
++void alist_process(struct hle_t* hle, const acmd_callback_t abi[], unsigned int abi_size);
++uint32_t alist_get_address(struct hle_t* hle, uint32_t so, const uint32_t *segments, size_t n);
++void alist_set_address(struct hle_t* hle, uint32_t so, uint32_t *segments, size_t n);
++void alist_clear(struct hle_t* hle, uint16_t dmem, uint16_t count);
++void alist_load(struct hle_t* hle, uint16_t dmem, uint32_t address, uint16_t count);
++void alist_save(struct hle_t* hle, uint16_t dmem, uint32_t address, uint16_t count);
++void alist_move(struct hle_t* hle, uint16_t dmemo, uint16_t dmemi, uint16_t count);
++void alist_copy_every_other_sample(struct hle_t* hle, uint16_t dmemo, uint16_t dmemi, uint16_t count);
++void alist_repeat64(struct hle_t* hle, uint16_t dmemo, uint16_t dmemi, uint8_t count);
++void alist_copy_blocks(struct hle_t* hle, uint16_t dmemo, uint16_t dmemi, uint16_t block_size, uint8_t count);
++void alist_interleave(struct hle_t* hle, uint16_t dmemo, uint16_t left, uint16_t right, uint16_t count);
++
++void alist_envmix_exp(
++        struct hle_t* hle,
++        bool init,
++        bool aux,
++        uint16_t dmem_dl, uint16_t dmem_dr,
++        uint16_t dmem_wl, uint16_t dmem_wr,
++        uint16_t dmemi, uint16_t count,
++        int16_t dry, int16_t wet,
++        const int16_t *vol,
++        const int16_t *target,
++        const int32_t *rate,
++        uint32_t address);
++
++void alist_envmix_ge(
++        struct hle_t* hle,
++        bool init,
++        bool aux,
++        uint16_t dmem_dl, uint16_t dmem_dr,
++        uint16_t dmem_wl, uint16_t dmem_wr,
++        uint16_t dmemi, uint16_t count,
++        int16_t dry, int16_t wet,
++        const int16_t *vol,
++        const int16_t *target,
++        const int32_t *rate,
++        uint32_t address);
++
++void alist_envmix_lin(
++        struct hle_t* hle,
++        bool init,
++        uint16_t dmem_dl, uint16_t dmem_dr,
++        uint16_t dmem_wl, uint16_t dmem_wr,
++        uint16_t dmemi, uint16_t count,
++        int16_t dry, int16_t wet,
++        const int16_t *vol,
++        const int16_t *target,
++        const int32_t *rate,
++        uint32_t address);
++
++void alist_envmix_nead(
++        struct hle_t* hle,
++        bool swap_wet_LR,
++        uint16_t dmem_dl,
++        uint16_t dmem_dr,
++        uint16_t dmem_wl,
++        uint16_t dmem_wr,
++        uint16_t dmemi,
++        unsigned count,
++        uint16_t *env_values,
++        uint16_t *env_steps,
++        const int16_t *xors);
++
++void alist_mix(struct hle_t* hle, uint16_t dmemo, uint16_t dmemi, uint16_t count, int16_t gain);
++void alist_multQ44(struct hle_t* hle, uint16_t dmem, uint16_t count, int8_t gain);
++void alist_add(struct hle_t* hle, uint16_t dmemo, uint16_t dmemi, uint16_t count);
++
++void alist_adpcm(
++        struct hle_t* hle,
++        bool init,
++        bool loop,
++        bool two_bit_per_sample,
++        uint16_t dmemo,
++        uint16_t dmemi,
++        uint16_t count,
++        const int16_t* codebook,
++        uint32_t loop_address,
++        uint32_t last_frame_address);
++
++void alist_resample(
++        struct hle_t* hle, 
++        bool init,
++        bool flag2,
++        uint16_t dmemo, uint16_t dmemi, uint16_t count,
++        uint32_t pitch, uint32_t address);
++
++void alist_resample_zoh(
++        struct hle_t* hle,
++        uint16_t dmemo,
++        uint16_t dmemi,
++        uint16_t count,
++        uint32_t pitch,
++        uint32_t pitch_accu);
++
++void alist_filter(
++        struct hle_t* hle,
++        uint16_t dmem,
++        uint16_t count,
++        uint32_t address,
++        const uint32_t* lut_address);
++
++void alist_polef(
++        struct hle_t* hle,
++        bool init,
++        uint16_t dmemo,
++        uint16_t dmemi,
++        uint16_t count,
++        uint16_t gain,
++        int16_t* table,
++        uint32_t address);
++
++void alist_iirf(
++        struct hle_t* hle,
++        bool init,
++        uint16_t dmemo,
++        uint16_t dmemi,
++        uint16_t count,
++        int16_t* table,
++        uint32_t address);
++
++void alist_overload(
++        struct hle_t* hle,
++        uint16_t dmem,
++        int16_t count,
++        int16_t gain,
++        uint16_t attenuation);
++
++/*
++ * Audio flags
++ */
++
++#define A_INIT          0x01
++#define A_CONTINUE      0x00
++#define A_LOOP          0x02
++#define A_OUT           0x02
++#define A_LEFT          0x02
++#define A_RIGHT         0x00
++#define A_VOL           0x04
++#define A_RATE          0x00
++#define A_AUX           0x08
++#define A_NOAUX         0x00
++#define A_MAIN          0x00
++#define A_MIX           0x10
++
++#endif
+diff --git a/src/platform/nead1080/alist_nead.c b/src/platform/nead1080/alist_nead.c
+new file mode 100644
+index 0000000..11dcb80
+--- /dev/null
++++ b/src/platform/nead1080/alist_nead.c
+@@ -0,0 +1,556 @@
++/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
++ *   Mupen64plus-rsp-hle - alist_nead.c                                    *
++ *   Mupen64Plus homepage: https://mupen64plus.org/                        *
++ *   Copyright (C) 2014 Bobby Smiles                                       *
++ *   Copyright (C) 2009 Richard Goedeken                                   *
++ *   Copyright (C) 2002 Hacktarux                                          *
++ *                                                                         *
++ *   This program is free software; you can redistribute it and/or modify  *
++ *   it under the terms of the GNU General Public License as published by  *
++ *   the Free Software Foundation; either version 2 of the License, or     *
++ *   (at your option) any later version.                                   *
++ *                                                                         *
++ *   This program is distributed in the hope that it will be useful,       *
++ *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
++ *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
++ *   GNU General Public License for more details.                          *
++ *                                                                         *
++ *   You should have received a copy of the GNU General Public License     *
++ *   along with this program; if not, write to the                         *
++ *   Free Software Foundation, Inc.,                                       *
++ *   51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.          *
++ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
++
++#include <stdbool.h>
++#include <stdint.h>
++
++#include "alist.h"
++#include "common.h"
++#include "hle_external.h"
++#include "hle_internal.h"
++#include "memory.h"
++#include "ucodes.h"
++
++/* remove windows define to 0x06 */
++#ifdef DUPLICATE
++#undef DUPLICATE
++#endif
++
++/* audio commands definition */
++static void UNKNOWN(struct hle_t* hle, uint32_t w1, uint32_t w2)
++{
++    uint8_t acmd = (w1 >> 24);
++
++    HleWarnMessage(hle->user_defined,
++                   "Unknown audio command %d: %08x %08x",
++                   acmd, w1, w2);
++}
++
++
++static void SPNOOP(struct hle_t* UNUSED(hle), uint32_t UNUSED(w1), uint32_t UNUSED(w2))
++{
++}
++
++static void LOADADPCM(struct hle_t* hle, uint32_t w1, uint32_t w2)
++{
++    uint16_t count   = w1;
++    uint32_t address = (w2 & 0xffffff);
++
++    dram_load_u16(hle, (uint16_t*)hle->alist_nead.table, address, count >> 1);
++}
++
++static void SETLOOP(struct hle_t* hle, uint32_t UNUSED(w1), uint32_t w2)
++{
++    hle->alist_nead.loop = w2 & 0xffffff;
++}
++
++static void SETBUFF(struct hle_t* hle, uint32_t w1, uint32_t w2)
++{
++    hle->alist_nead.in    = w1;
++    hle->alist_nead.out   = (w2 >> 16);
++    hle->alist_nead.count = w2;
++}
++
++static void ADPCM(struct hle_t* hle, uint32_t w1, uint32_t w2)
++{
++    uint8_t  flags   = (w1 >> 16);
++    uint32_t address = (w2 & 0xffffff);
++
++    alist_adpcm(
++            hle,
++            flags & 0x1,
++            flags & 0x2,
++            flags & 0x4,
++            hle->alist_nead.out,
++            hle->alist_nead.in,
++            (hle->alist_nead.count + 0x1f) & ~0x1f,
++            hle->alist_nead.table,
++            hle->alist_nead.loop,
++            address);
++}
++
++static void CLEARBUFF(struct hle_t* hle, uint32_t w1, uint32_t w2)
++{
++    uint16_t dmem  = w1;
++    uint16_t count = w2 & 0xfff;
++
++    if (count == 0)
++        return;
++
++    alist_clear(hle, dmem, count);
++}
++
++static void LOADBUFF(struct hle_t* hle, uint32_t w1, uint32_t w2)
++{
++    uint16_t count   = (w1 >> 12) & 0xfff;
++    uint16_t dmem    = (w1 & 0xfff);
++    uint32_t address = (w2 & 0xffffff);
++
++    alist_load(hle, dmem, address, count);
++}
++
++static void SAVEBUFF(struct hle_t* hle, uint32_t w1, uint32_t w2)
++{
++    uint16_t count   = (w1 >> 12) & 0xfff;
++    uint16_t dmem    = (w1 & 0xfff);
++    uint32_t address = (w2 & 0xffffff);
++
++    alist_save(hle, dmem, address, count);
++}
++
++static void MIXER(struct hle_t* hle, uint32_t w1, uint32_t w2)
++{
++    uint16_t count = (w1 >> 12) & 0xff0;
++    int16_t  gain  = w1;
++    uint16_t dmemi = (w2 >> 16);
++    uint16_t dmemo = w2;
++
++    alist_mix(hle, dmemo, dmemi, count, gain);
++}
++
++
++static void RESAMPLE(struct hle_t* hle, uint32_t w1, uint32_t w2)
++{
++    uint8_t  flags   = (w1 >> 16);
++    uint16_t pitch   = w1;
++    uint32_t address = (w2 & 0xffffff);
++
++    alist_resample(
++            hle,
++            flags & 0x1,
++            false,          /* TODO: check which ABI supports it */
++            hle->alist_nead.out,
++            hle->alist_nead.in,
++            (hle->alist_nead.count + 0xf) & ~0xf,
++            pitch << 1,
++            address);
++}
++
++static void RESAMPLE_ZOH(struct hle_t* hle, uint32_t w1, uint32_t w2)
++{
++    uint16_t pitch      = w1;
++    uint16_t pitch_accu = w2;
++
++    alist_resample_zoh(
++            hle,
++            hle->alist_nead.out,
++            hle->alist_nead.in,
++            hle->alist_nead.count,
++            pitch << 1,
++            pitch_accu);
++}
++
++static void DMEMMOVE(struct hle_t* hle, uint32_t w1, uint32_t w2)
++{
++    uint16_t dmemi = w1;
++    uint16_t dmemo = (w2 >> 16);
++    uint16_t count = w2;
++
++    if (count == 0)
++        return;
++
++    alist_move(hle, dmemo, dmemi, (count + 3) & ~3);
++}
++
++static void ENVSETUP1_MK(struct hle_t* hle, uint32_t w1, uint32_t w2)
++{
++    hle->alist_nead.env_values[2] = (w1 >> 8) & 0xff00;
++    hle->alist_nead.env_steps[2]  = 0;
++    hle->alist_nead.env_steps[0]  = (w2 >> 16);
++    hle->alist_nead.env_steps[1]  = w2;
++}
++
++static void ENVSETUP1(struct hle_t* hle, uint32_t w1, uint32_t w2)
++{
++    hle->alist_nead.env_values[2] = (w1 >> 8) & 0xff00;
++    hle->alist_nead.env_steps[2]  = w1;
++    hle->alist_nead.env_steps[0]  = (w2 >> 16);
++    hle->alist_nead.env_steps[1]  = w2;
++}
++
++static void ENVSETUP2(struct hle_t* hle, uint32_t UNUSED(w1), uint32_t w2)
++{
++    hle->alist_nead.env_values[0] = (w2 >> 16);
++    hle->alist_nead.env_values[1] = w2;
++}
++
++static void ENVMIXER_MK(struct hle_t* hle, uint32_t w1, uint32_t w2)
++{
++    int16_t xors[4];
++
++    uint16_t dmemi = (w1 >> 12) & 0xff0;
++    uint8_t  count = (w1 >>  8) & 0xff;
++    uint16_t dmem_dl = (w2 >> 20) & 0xff0;
++    uint16_t dmem_dr = (w2 >> 12) & 0xff0;
++    uint16_t dmem_wl = (w2 >>  4) & 0xff0;
++    uint16_t dmem_wr = (w2 <<  4) & 0xff0;
++
++    xors[2] = 0;    /* unsupported by this ucode */
++    xors[3] = 0;    /* unsupported by this ucode */
++    xors[0] = 0 - (int16_t)((w1 & 0x2) >> 1);
++    xors[1] = 0 - (int16_t)((w1 & 0x1)     );
++
++    alist_envmix_nead(
++            hle,
++            false,  /* unsupported by this ucode */
++            dmem_dl, dmem_dr,
++            dmem_wl, dmem_wr,
++            dmemi, count,
++            hle->alist_nead.env_values,
++            hle->alist_nead.env_steps,
++            xors);
++}
++
++static void ENVMIXER(struct hle_t* hle, uint32_t w1, uint32_t w2)
++{
++    int16_t xors[4];
++
++    uint16_t dmemi = (w1 >> 12) & 0xff0;
++    uint8_t  count = (w1 >>  8) & 0xff;
++    bool     swap_wet_LR = (w1 >> 4) & 0x1;
++    uint16_t dmem_dl = (w2 >> 20) & 0xff0;
++    uint16_t dmem_dr = (w2 >> 12) & 0xff0;
++    uint16_t dmem_wl = (w2 >>  4) & 0xff0;
++    uint16_t dmem_wr = (w2 <<  4) & 0xff0;
++
++    xors[2] = 0 - (int16_t)((w1 & 0x8) >> 1);
++    xors[3] = 0 - (int16_t)((w1 & 0x4) >> 1);
++    xors[0] = 0 - (int16_t)((w1 & 0x2) >> 1);
++    xors[1] = 0 - (int16_t)((w1 & 0x1)     );
++
++    alist_envmix_nead(
++            hle,
++            swap_wet_LR,
++            dmem_dl, dmem_dr,
++            dmem_wl, dmem_wr,
++            dmemi, count,
++            hle->alist_nead.env_values,
++            hle->alist_nead.env_steps,
++            xors);
++}
++
++static void DUPLICATE(struct hle_t* hle, uint32_t w1, uint32_t w2)
++{
++    uint8_t  count = (w1 >> 16);
++    uint16_t dmemi = w1;
++    uint16_t dmemo = (w2 >> 16);
++
++    alist_repeat64(hle, dmemo, dmemi, count);
++}
++
++static void INTERL(struct hle_t* hle, uint32_t w1, uint32_t w2)
++{
++    uint16_t count = w1;
++    uint16_t dmemi = (w2 >> 16);
++    uint16_t dmemo = w2;
++
++    alist_copy_every_other_sample(hle, dmemo, dmemi, count);
++}
++
++static void INTERLEAVE_MK(struct hle_t* hle, uint32_t UNUSED(w1), uint32_t w2)
++{
++    uint16_t left = (w2 >> 16);
++    uint16_t right = w2;
++
++    if (hle->alist_nead.count == 0)
++        return;
++
++    alist_interleave(hle, hle->alist_nead.out, left, right, hle->alist_nead.count);
++}
++
++static void INTERLEAVE(struct hle_t* hle, uint32_t w1, uint32_t w2)
++{
++    uint16_t count = ((w1 >> 12) & 0xff0);
++    uint16_t dmemo = w1;
++    uint16_t left = (w2 >> 16);
++    uint16_t right = w2;
++
++    alist_interleave(hle, dmemo, left, right, count);
++}
++
++static void ADDMIXER(struct hle_t* hle, uint32_t w1, uint32_t w2)
++{
++    uint16_t count = (w1 >> 12) & 0xff0;
++    uint16_t dmemi = (w2 >> 16);
++    uint16_t dmemo = w2;
++
++    alist_add(hle, dmemo, dmemi, count);
++}
++
++static void HILOGAIN(struct hle_t* hle, uint32_t w1, uint32_t w2)
++{
++    int8_t   gain  = (w1 >> 16); /* Q4.4 signed */
++    uint16_t count = w1 & 0xfff;
++    uint16_t dmem  = (w2 >> 16);
++
++    alist_multQ44(hle, dmem, count, gain);
++}
++
++static void FILTER(struct hle_t* hle, uint32_t w1, uint32_t w2)
++{
++    uint8_t  flags   = (w1 >> 16);
++    uint32_t address = (w2 & 0xffffff);
++
++    if (flags > 1) {
++        hle->alist_nead.filter_count          = w1;
++        hle->alist_nead.filter_lut_address[0] = address; /* t6 */
++    }
++    else {
++        uint16_t dmem = w1;
++
++        hle->alist_nead.filter_lut_address[1] = address + 0x10; /* t5 */
++        alist_filter(hle, dmem, hle->alist_nead.filter_count, address, hle->alist_nead.filter_lut_address);
++    }
++}
++
++static void SEGMENT(struct hle_t* UNUSED(hle), uint32_t UNUSED(w1), uint32_t UNUSED(w2))
++{
++}
++
++static void NEAD_16(struct hle_t* hle, uint32_t w1, uint32_t w2)
++{
++    uint8_t  count      = (w1 >> 16);
++    uint16_t dmemi      = w1;
++    uint16_t dmemo      = (w2 >> 16);
++    uint16_t block_size = w2;
++
++    alist_copy_blocks(hle, dmemo, dmemi, block_size, count);
++}
++
++static void POLEF(struct hle_t* hle, uint32_t w1, uint32_t w2)
++{
++    uint8_t  flags   = (w1 >> 16);
++    uint16_t gain    = w1;
++    uint32_t address = (w2 & 0xffffff);
++
++    if (hle->alist_nead.count == 0)
++        return;
++
++    alist_polef(
++            hle,
++            flags & A_INIT,
++            hle->alist_nead.out,
++            hle->alist_nead.in,
++            hle->alist_nead.count,
++            gain,
++            hle->alist_nead.table,
++            address);
++}
++
++
++void alist_process_nead_mk(struct hle_t* hle)
++{
++    static const acmd_callback_t ABI[0x20] = {
++        SPNOOP,         ADPCM,          CLEARBUFF,      SPNOOP,
++        SPNOOP,         RESAMPLE,       SPNOOP,         SEGMENT,
++        SETBUFF,        SPNOOP,         DMEMMOVE,       LOADADPCM,
++        MIXER,          INTERLEAVE_MK,  POLEF,          SETLOOP,
++        NEAD_16,        INTERL,         ENVSETUP1_MK,   ENVMIXER_MK,
++        LOADBUFF,       SAVEBUFF,       ENVSETUP2,      SPNOOP,
++        SPNOOP,         SPNOOP,         SPNOOP,         SPNOOP,
++        SPNOOP,         SPNOOP,         SPNOOP,         SPNOOP
++    };
++
++    alist_process(hle, ABI, 0x20);
++    rsp_break(hle, SP_STATUS_TASKDONE);
++}
++
++void alist_process_nead_sf(struct hle_t* hle)
++{
++    static const acmd_callback_t ABI[0x20] = {
++        SPNOOP,         ADPCM,          CLEARBUFF,      SPNOOP,
++        ADDMIXER,       RESAMPLE,       RESAMPLE_ZOH,   SPNOOP,
++        SETBUFF,        SPNOOP,         DMEMMOVE,       LOADADPCM,
++        MIXER,          INTERLEAVE_MK,  POLEF,          SETLOOP,
++        NEAD_16,        INTERL,         ENVSETUP1,      ENVMIXER,
++        LOADBUFF,       SAVEBUFF,       ENVSETUP2,      SPNOOP,
++        HILOGAIN,       UNKNOWN,        DUPLICATE,      SPNOOP,
++        SPNOOP,         SPNOOP,         SPNOOP,         SPNOOP
++    };
++
++    alist_process(hle, ABI, 0x20);
++    rsp_break(hle, SP_STATUS_TASKDONE);
++}
++
++void alist_process_nead_sfj(struct hle_t* hle)
++{
++    static const acmd_callback_t ABI[0x20] = {
++        SPNOOP,         ADPCM,          CLEARBUFF,      SPNOOP,
++        ADDMIXER,       RESAMPLE,       RESAMPLE_ZOH,   SPNOOP,
++        SETBUFF,        SPNOOP,         DMEMMOVE,       LOADADPCM,
++        MIXER,          INTERLEAVE_MK,  POLEF,          SETLOOP,
++        NEAD_16,        INTERL,         ENVSETUP1,      ENVMIXER,
++        LOADBUFF,       SAVEBUFF,       ENVSETUP2,      UNKNOWN,
++        HILOGAIN,       UNKNOWN,        DUPLICATE,      SPNOOP,
++        SPNOOP,         SPNOOP,         SPNOOP,         SPNOOP
++    };
++
++    alist_process(hle, ABI, 0x20);
++    rsp_break(hle, SP_STATUS_TASKDONE);
++}
++
++void alist_process_nead_fz(struct hle_t* hle)
++{
++    static const acmd_callback_t ABI[0x20] = {
++        UNKNOWN,        ADPCM,          CLEARBUFF,      SPNOOP,
++        ADDMIXER,       RESAMPLE,       SPNOOP,         SPNOOP,
++        SETBUFF,        SPNOOP,         DMEMMOVE,       LOADADPCM,
++        MIXER,          INTERLEAVE,     SPNOOP,         SETLOOP,
++        NEAD_16,        INTERL,         ENVSETUP1,      ENVMIXER,
++        LOADBUFF,       SAVEBUFF,       ENVSETUP2,      UNKNOWN,
++        SPNOOP,         UNKNOWN,        DUPLICATE,      SPNOOP,
++        SPNOOP,         SPNOOP,         SPNOOP,         SPNOOP
++    };
++
++    alist_process(hle, ABI, 0x20);
++    rsp_break(hle, SP_STATUS_TASKDONE);
++}
++
++void alist_process_nead_wrjb(struct hle_t* hle)
++{
++    static const acmd_callback_t ABI[0x20] = {
++        SPNOOP,         ADPCM,          CLEARBUFF,      UNKNOWN,
++        ADDMIXER,       RESAMPLE,       RESAMPLE_ZOH,   SPNOOP,
++        SETBUFF,        SPNOOP,         DMEMMOVE,       LOADADPCM,
++        MIXER,          INTERLEAVE,     SPNOOP,         SETLOOP,
++        NEAD_16,        INTERL,         ENVSETUP1,      ENVMIXER,
++        LOADBUFF,       SAVEBUFF,       ENVSETUP2,      UNKNOWN,
++        HILOGAIN,       UNKNOWN,        DUPLICATE,      FILTER,
++        SPNOOP,         SPNOOP,         SPNOOP,         SPNOOP
++    };
++
++    alist_process(hle, ABI, 0x20);
++    rsp_break(hle, SP_STATUS_TASKDONE);
++}
++
++void alist_process_nead_ys(struct hle_t* hle)
++{
++    static const acmd_callback_t ABI[0x18] = {
++        UNKNOWN,        ADPCM,          CLEARBUFF,      UNKNOWN,
++        ADDMIXER,       RESAMPLE,       RESAMPLE_ZOH,   FILTER,
++        SETBUFF,        DUPLICATE,      DMEMMOVE,       LOADADPCM,
++        MIXER,          INTERLEAVE,     HILOGAIN,       SETLOOP,
++        NEAD_16,        INTERL,         ENVSETUP1,      ENVMIXER,
++        LOADBUFF,       SAVEBUFF,       ENVSETUP2,      UNKNOWN
++    };
++
++    alist_process(hle, ABI, 0x18);
++    rsp_break(hle, SP_STATUS_TASKDONE);
++}
++
++void alist_process_nead_1080(struct hle_t* hle)
++{
++    static const acmd_callback_t ABI[0x18] = {
++        UNKNOWN,        ADPCM,          CLEARBUFF,      UNKNOWN,
++        ADDMIXER,       RESAMPLE,       RESAMPLE_ZOH,   FILTER,
++        SETBUFF,        DUPLICATE,      DMEMMOVE,       LOADADPCM,
++        MIXER,          INTERLEAVE,     HILOGAIN,       SETLOOP,
++        NEAD_16,        INTERL,         ENVSETUP1,      ENVMIXER,
++        LOADBUFF,       SAVEBUFF,       ENVSETUP2,      UNKNOWN
++    };
++
++    alist_process(hle, ABI, 0x18);
++    rsp_break(hle, SP_STATUS_TASKDONE);
++}
++
++void alist_process_nead_oot(struct hle_t* hle)
++{
++    static const acmd_callback_t ABI[0x18] = {
++        UNKNOWN,        ADPCM,          CLEARBUFF,      UNKNOWN,
++        ADDMIXER,       RESAMPLE,       RESAMPLE_ZOH,   FILTER,
++        SETBUFF,        DUPLICATE,      DMEMMOVE,       LOADADPCM,
++        MIXER,          INTERLEAVE,     HILOGAIN,       SETLOOP,
++        NEAD_16,        INTERL,         ENVSETUP1,      ENVMIXER,
++        LOADBUFF,       SAVEBUFF,       ENVSETUP2,      UNKNOWN
++    };
++
++    alist_process(hle, ABI, 0x18);
++    rsp_break(hle, SP_STATUS_TASKDONE);
++}
++
++void alist_process_nead_mm(struct hle_t* hle)
++{
++    static const acmd_callback_t ABI[0x18] = {
++        UNKNOWN,        ADPCM,          CLEARBUFF,      SPNOOP,
++        ADDMIXER,       RESAMPLE,       RESAMPLE_ZOH,   FILTER,
++        SETBUFF,        DUPLICATE,      DMEMMOVE,       LOADADPCM,
++        MIXER,          INTERLEAVE,     HILOGAIN,       SETLOOP,
++        NEAD_16,        INTERL,         ENVSETUP1,      ENVMIXER,
++        LOADBUFF,       SAVEBUFF,       ENVSETUP2,      UNKNOWN
++    };
++
++    alist_process(hle, ABI, 0x18);
++    rsp_break(hle, SP_STATUS_TASKDONE);
++}
++
++void alist_process_nead_mmb(struct hle_t* hle)
++{
++    static const acmd_callback_t ABI[0x18] = {
++        SPNOOP,         ADPCM,          CLEARBUFF,      SPNOOP,
++        ADDMIXER,       RESAMPLE,       RESAMPLE_ZOH,   FILTER,
++        SETBUFF,        DUPLICATE,      DMEMMOVE,       LOADADPCM,
++        MIXER,          INTERLEAVE,     HILOGAIN,       SETLOOP,
++        NEAD_16,        INTERL,         ENVSETUP1,      ENVMIXER,
++        LOADBUFF,       SAVEBUFF,       ENVSETUP2,      UNKNOWN
++    };
++
++    alist_process(hle, ABI, 0x18);
++    rsp_break(hle, SP_STATUS_TASKDONE);
++}
++
++void alist_process_nead_ac(struct hle_t* hle)
++{
++    static const acmd_callback_t ABI[0x18] = {
++        UNKNOWN,        ADPCM,          CLEARBUFF,      SPNOOP,
++        ADDMIXER,       RESAMPLE,       RESAMPLE_ZOH,   FILTER,
++        SETBUFF,        DUPLICATE,      DMEMMOVE,       LOADADPCM,
++        MIXER,          INTERLEAVE,     HILOGAIN,       SETLOOP,
++        NEAD_16,        INTERL,         ENVSETUP1,      ENVMIXER,
++        LOADBUFF,       SAVEBUFF,       ENVSETUP2,      UNKNOWN
++    };
++
++    alist_process(hle, ABI, 0x18);
++    rsp_break(hle, SP_STATUS_TASKDONE);
++}
++
++void alist_process_nead_mats(struct hle_t* hle)
++{
++    /* FIXME: implement proper ucode
++     * Forward the task if possible,
++     * otherwise better to have no sound than garbage sound
++     */
++    if (HleForwardTask(hle->user_defined) != 0) {
++        rsp_break(hle, SP_STATUS_TASKDONE);
++    }
++}
++
++void alist_process_nead_efz(struct hle_t* hle)
++{
++    /* FIXME: implement proper ucode
++     * Forward the task if possible,
++     * otherwise use FZero ucode which should be very similar
++     */
++    if (HleForwardTask(hle->user_defined) != 0) {
++        alist_process_nead_fz(hle);
++    }
++}
+diff --git a/src/platform/nead1080/arithmetics.h b/src/platform/nead1080/arithmetics.h
+new file mode 100644
+index 0000000..2250b24
+--- /dev/null
++++ b/src/platform/nead1080/arithmetics.h
+@@ -0,0 +1,43 @@
++/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
++ *   Mupen64plus-rsp-hle - arithmetics.h                                   *
++ *   Mupen64Plus homepage: https://mupen64plus.org/                        *
++ *   Copyright (C) 2014 Bobby Smiles                                       *
++ *                                                                         *
++ *   This program is free software; you can redistribute it and/or modify  *
++ *   it under the terms of the GNU General Public License as published by  *
++ *   the Free Software Foundation; either version 2 of the License, or     *
++ *   (at your option) any later version.                                   *
++ *                                                                         *
++ *   This program is distributed in the hope that it will be useful,       *
++ *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
++ *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
++ *   GNU General Public License for more details.                          *
++ *                                                                         *
++ *   You should have received a copy of the GNU General Public License     *
++ *   along with this program; if not, write to the                         *
++ *   Free Software Foundation, Inc.,                                       *
++ *   51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.          *
++ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
++
++#ifndef ARITHMETICS_H
++#define ARITHMETICS_H
++
++#include <stdint.h>
++
++#include "common.h"
++
++static inline int16_t clamp_s16(int_fast32_t x)
++{
++    x = (x < INT16_MIN) ? INT16_MIN: x;
++    x = (x > INT16_MAX) ? INT16_MAX: x;
++
++    return x;
++}
++
++static inline int32_t vmulf(int16_t x, int16_t y)
++{
++    return (((int32_t)(x))*((int32_t)(y))+0x4000)>>15;
++}
++
++#endif
++
+diff --git a/src/platform/nead1080/audio.c b/src/platform/nead1080/audio.c
+new file mode 100644
+index 0000000..fac2a10
+--- /dev/null
++++ b/src/platform/nead1080/audio.c
+@@ -0,0 +1,128 @@
++/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
++ *   Mupen64plus-rsp-hle - audio.c                                         *
++ *   Mupen64Plus homepage: https://mupen64plus.org/                        *
++ *   Copyright (C) 2014 Bobby Smiles                                       *
++ *                                                                         *
++ *   This program is free software; you can redistribute it and/or modify  *
++ *   it under the terms of the GNU General Public License as published by  *
++ *   the Free Software Foundation; either version 2 of the License, or     *
++ *   (at your option) any later version.                                   *
++ *                                                                         *
++ *   This program is distributed in the hope that it will be useful,       *
++ *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
++ *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
++ *   GNU General Public License for more details.                          *
++ *                                                                         *
++ *   You should have received a copy of the GNU General Public License     *
++ *   along with this program; if not, write to the                         *
++ *   Free Software Foundation, Inc.,                                       *
++ *   51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.          *
++ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
++
++#include <assert.h>
++#include <stddef.h>
++#include <stdint.h>
++
++#include "arithmetics.h"
++
++const int16_t RESAMPLE_LUT[64 * 4] = {
++    (int16_t)0x0c39, (int16_t)0x66ad, (int16_t)0x0d46, (int16_t)0xffdf,
++    (int16_t)0x0b39, (int16_t)0x6696, (int16_t)0x0e5f, (int16_t)0xffd8,
++    (int16_t)0x0a44, (int16_t)0x6669, (int16_t)0x0f83, (int16_t)0xffd0,
++    (int16_t)0x095a, (int16_t)0x6626, (int16_t)0x10b4, (int16_t)0xffc8,
++    (int16_t)0x087d, (int16_t)0x65cd, (int16_t)0x11f0, (int16_t)0xffbf,
++    (int16_t)0x07ab, (int16_t)0x655e, (int16_t)0x1338, (int16_t)0xffb6,
++    (int16_t)0x06e4, (int16_t)0x64d9, (int16_t)0x148c, (int16_t)0xffac,
++    (int16_t)0x0628, (int16_t)0x643f, (int16_t)0x15eb, (int16_t)0xffa1,
++    (int16_t)0x0577, (int16_t)0x638f, (int16_t)0x1756, (int16_t)0xff96,
++    (int16_t)0x04d1, (int16_t)0x62cb, (int16_t)0x18cb, (int16_t)0xff8a,
++    (int16_t)0x0435, (int16_t)0x61f3, (int16_t)0x1a4c, (int16_t)0xff7e,
++    (int16_t)0x03a4, (int16_t)0x6106, (int16_t)0x1bd7, (int16_t)0xff71,
++    (int16_t)0x031c, (int16_t)0x6007, (int16_t)0x1d6c, (int16_t)0xff64,
++    (int16_t)0x029f, (int16_t)0x5ef5, (int16_t)0x1f0b, (int16_t)0xff56,
++    (int16_t)0x022a, (int16_t)0x5dd0, (int16_t)0x20b3, (int16_t)0xff48,
++    (int16_t)0x01be, (int16_t)0x5c9a, (int16_t)0x2264, (int16_t)0xff3a,
++    (int16_t)0x015b, (int16_t)0x5b53, (int16_t)0x241e, (int16_t)0xff2c,
++    (int16_t)0x0101, (int16_t)0x59fc, (int16_t)0x25e0, (int16_t)0xff1e,
++    (int16_t)0x00ae, (int16_t)0x5896, (int16_t)0x27a9, (int16_t)0xff10,
++    (int16_t)0x0063, (int16_t)0x5720, (int16_t)0x297a, (int16_t)0xff02,
++    (int16_t)0x001f, (int16_t)0x559d, (int16_t)0x2b50, (int16_t)0xfef4,
++    (int16_t)0xffe2, (int16_t)0x540d, (int16_t)0x2d2c, (int16_t)0xfee8,
++    (int16_t)0xffac, (int16_t)0x5270, (int16_t)0x2f0d, (int16_t)0xfedb,
++    (int16_t)0xff7c, (int16_t)0x50c7, (int16_t)0x30f3, (int16_t)0xfed0,
++    (int16_t)0xff53, (int16_t)0x4f14, (int16_t)0x32dc, (int16_t)0xfec6,
++    (int16_t)0xff2e, (int16_t)0x4d57, (int16_t)0x34c8, (int16_t)0xfebd,
++    (int16_t)0xff0f, (int16_t)0x4b91, (int16_t)0x36b6, (int16_t)0xfeb6,
++    (int16_t)0xfef5, (int16_t)0x49c2, (int16_t)0x38a5, (int16_t)0xfeb0,
++    (int16_t)0xfedf, (int16_t)0x47ed, (int16_t)0x3a95, (int16_t)0xfeac,
++    (int16_t)0xfece, (int16_t)0x4611, (int16_t)0x3c85, (int16_t)0xfeab,
++    (int16_t)0xfec0, (int16_t)0x4430, (int16_t)0x3e74, (int16_t)0xfeac,
++    (int16_t)0xfeb6, (int16_t)0x424a, (int16_t)0x4060, (int16_t)0xfeaf,
++    (int16_t)0xfeaf, (int16_t)0x4060, (int16_t)0x424a, (int16_t)0xfeb6,
++    (int16_t)0xfeac, (int16_t)0x3e74, (int16_t)0x4430, (int16_t)0xfec0,
++    (int16_t)0xfeab, (int16_t)0x3c85, (int16_t)0x4611, (int16_t)0xfece,
++    (int16_t)0xfeac, (int16_t)0x3a95, (int16_t)0x47ed, (int16_t)0xfedf,
++    (int16_t)0xfeb0, (int16_t)0x38a5, (int16_t)0x49c2, (int16_t)0xfef5,
++    (int16_t)0xfeb6, (int16_t)0x36b6, (int16_t)0x4b91, (int16_t)0xff0f,
++    (int16_t)0xfebd, (int16_t)0x34c8, (int16_t)0x4d57, (int16_t)0xff2e,
++    (int16_t)0xfec6, (int16_t)0x32dc, (int16_t)0x4f14, (int16_t)0xff53,
++    (int16_t)0xfed0, (int16_t)0x30f3, (int16_t)0x50c7, (int16_t)0xff7c,
++    (int16_t)0xfedb, (int16_t)0x2f0d, (int16_t)0x5270, (int16_t)0xffac,
++    (int16_t)0xfee8, (int16_t)0x2d2c, (int16_t)0x540d, (int16_t)0xffe2,
++    (int16_t)0xfef4, (int16_t)0x2b50, (int16_t)0x559d, (int16_t)0x001f,
++    (int16_t)0xff02, (int16_t)0x297a, (int16_t)0x5720, (int16_t)0x0063,
++    (int16_t)0xff10, (int16_t)0x27a9, (int16_t)0x5896, (int16_t)0x00ae,
++    (int16_t)0xff1e, (int16_t)0x25e0, (int16_t)0x59fc, (int16_t)0x0101,
++    (int16_t)0xff2c, (int16_t)0x241e, (int16_t)0x5b53, (int16_t)0x015b,
++    (int16_t)0xff3a, (int16_t)0x2264, (int16_t)0x5c9a, (int16_t)0x01be,
++    (int16_t)0xff48, (int16_t)0x20b3, (int16_t)0x5dd0, (int16_t)0x022a,
++    (int16_t)0xff56, (int16_t)0x1f0b, (int16_t)0x5ef5, (int16_t)0x029f,
++    (int16_t)0xff64, (int16_t)0x1d6c, (int16_t)0x6007, (int16_t)0x031c,
++    (int16_t)0xff71, (int16_t)0x1bd7, (int16_t)0x6106, (int16_t)0x03a4,
++    (int16_t)0xff7e, (int16_t)0x1a4c, (int16_t)0x61f3, (int16_t)0x0435,
++    (int16_t)0xff8a, (int16_t)0x18cb, (int16_t)0x62cb, (int16_t)0x04d1,
++    (int16_t)0xff96, (int16_t)0x1756, (int16_t)0x638f, (int16_t)0x0577,
++    (int16_t)0xffa1, (int16_t)0x15eb, (int16_t)0x643f, (int16_t)0x0628,
++    (int16_t)0xffac, (int16_t)0x148c, (int16_t)0x64d9, (int16_t)0x06e4,
++    (int16_t)0xffb6, (int16_t)0x1338, (int16_t)0x655e, (int16_t)0x07ab,
++    (int16_t)0xffbf, (int16_t)0x11f0, (int16_t)0x65cd, (int16_t)0x087d,
++    (int16_t)0xffc8, (int16_t)0x10b4, (int16_t)0x6626, (int16_t)0x095a,
++    (int16_t)0xffd0, (int16_t)0x0f83, (int16_t)0x6669, (int16_t)0x0a44,
++    (int16_t)0xffd8, (int16_t)0x0e5f, (int16_t)0x6696, (int16_t)0x0b39,
++    (int16_t)0xffdf, (int16_t)0x0d46, (int16_t)0x66ad, (int16_t)0x0c39
++};
++
++int32_t rdot(size_t n, const int16_t *x, const int16_t *y)
++{
++    int32_t accu = 0;
++
++    y += n;
++
++    while (n != 0) {
++        accu += *(x++) * *(--y);
++        --n;
++    }
++
++    return accu;
++}
++
++void adpcm_compute_residuals(int16_t* dst, const int16_t* src,
++        const int16_t* cb_entry, const int16_t* last_samples, size_t count)
++{
++    const int16_t* const book1 = cb_entry;
++    const int16_t* const book2 = cb_entry + 8;
++
++    const int16_t l1 = last_samples[0];
++    const int16_t l2 = last_samples[1];
++
++    size_t i;
++
++    assert(count <= 8);
++
++    for(i = 0; i < count; ++i) {
++        int32_t accu = (int32_t)src[i] << 11;
++        accu += book1[i]*l1 + book2[i]*l2 + rdot(i, book2, src);
++        dst[i] = clamp_s16(accu >> 11);
++   }
++}
++
+diff --git a/src/platform/nead1080/audio.h b/src/platform/nead1080/audio.h
+new file mode 100644
+index 0000000..21c7a09
+--- /dev/null
++++ b/src/platform/nead1080/audio.h
+@@ -0,0 +1,45 @@
++/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
++ *   Mupen64plus-rsp-hle - audio.h                                         *
++ *   Mupen64Plus homepage: https://mupen64plus.org/                        *
++ *   Copyright (C) 2014 Bobby Smiles                                       *
++ *                                                                         *
++ *   This program is free software; you can redistribute it and/or modify  *
++ *   it under the terms of the GNU General Public License as published by  *
++ *   the Free Software Foundation; either version 2 of the License, or     *
++ *   (at your option) any later version.                                   *
++ *                                                                         *
++ *   This program is distributed in the hope that it will be useful,       *
++ *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
++ *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
++ *   GNU General Public License for more details.                          *
++ *                                                                         *
++ *   You should have received a copy of the GNU General Public License     *
++ *   along with this program; if not, write to the                         *
++ *   Free Software Foundation, Inc.,                                       *
++ *   51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.          *
++ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
++
++#ifndef AUDIO_H
++#define AUDIO_H
++
++#include <stddef.h>
++#include <stdint.h>
++
++#include "common.h"
++
++extern const int16_t RESAMPLE_LUT[64 * 4];
++
++int32_t rdot(size_t n, const int16_t *x, const int16_t *y);
++
++static inline int16_t adpcm_predict_sample(uint8_t byte, uint8_t mask,
++        unsigned lshift, unsigned rshift)
++{
++    int16_t sample = (uint16_t)(byte & mask) << lshift;
++    sample >>= rshift; /* signed */
++    return sample;
++}
++
++void adpcm_compute_residuals(int16_t* dst, const int16_t* src,
++        const int16_t* cb_entry, const int16_t* last_samples, size_t count);
++
++#endif
+diff --git a/src/platform/nead1080/common.h b/src/platform/nead1080/common.h
+new file mode 100644
+index 0000000..cd5dfa6
+--- /dev/null
++++ b/src/platform/nead1080/common.h
+@@ -0,0 +1,38 @@
++/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
++ *   Mupen64plus-rsp-hle - common.h                                        *
++ *   Mupen64Plus homepage: https://mupen64plus.org/                        *
++ *   Copyright (C) 2014 Bobby Smiles                                       *
++ *                                                                         *
++ *   This program is free software; you can redistribute it and/or modify  *
++ *   it under the terms of the GNU General Public License as published by  *
++ *   the Free Software Foundation; either version 2 of the License, or     *
++ *   (at your option) any later version.                                   *
++ *                                                                         *
++ *   This program is distributed in the hope that it will be useful,       *
++ *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
++ *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
++ *   GNU General Public License for more details.                          *
++ *                                                                         *
++ *   You should have received a copy of the GNU General Public License     *
++ *   along with this program; if not, write to the                         *
++ *   Free Software Foundation, Inc.,                                       *
++ *   51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.          *
++ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
++
++#ifndef COMMON_H
++#define COMMON_H
++
++/* macro for unused variable warning suppression */
++#ifdef __GNUC__
++#  define UNUSED(x) UNUSED_ ## x __attribute__((__unused__))
++#else
++#  define UNUSED(x) UNUSED_ ## x
++#endif
++
++/* macro for inline keyword */
++#ifdef _MSC_VER
++#define inline __inline
++#endif
++
++#endif
++
+diff --git a/src/platform/nead1080/hle.h b/src/platform/nead1080/hle.h
+new file mode 100644
+index 0000000..a420b75
+--- /dev/null
++++ b/src/platform/nead1080/hle.h
+@@ -0,0 +1,54 @@
++/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
++ *   Mupen64plus-rsp-hle - hle.h                                           *
++ *   Mupen64Plus homepage: https://mupen64plus.org/                        *
++ *   Copyright (C) 2014 Bobby Smiles                                       *
++ *                                                                         *
++ *   This program is free software; you can redistribute it and/or modify  *
++ *   it under the terms of the GNU General Public License as published by  *
++ *   the Free Software Foundation; either version 2 of the License, or     *
++ *   (at your option) any later version.                                   *
++ *                                                                         *
++ *   This program is distributed in the hope that it will be useful,       *
++ *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
++ *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
++ *   GNU General Public License for more details.                          *
++ *                                                                         *
++ *   You should have received a copy of the GNU General Public License     *
++ *   along with this program; if not, write to the                         *
++ *   Free Software Foundation, Inc.,                                       *
++ *   51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.          *
++ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
++
++#ifndef HLE_H
++#define HLE_H
++
++#include "hle_internal.h"
++
++void hle_init(struct hle_t* hle,
++    unsigned char* dram,
++    unsigned char* dmem,
++    unsigned char* imem,
++    unsigned int* mi_intr,
++    unsigned int* sp_mem_addr,
++    unsigned int* sp_dram_addr,
++    unsigned int* sp_rd_length,
++    unsigned int* sp_wr_length,
++    unsigned int* sp_status,
++    unsigned int* sp_dma_full,
++    unsigned int* sp_dma_busy,
++    unsigned int* sp_pc,
++    unsigned int* sp_semaphore,
++    unsigned int* dpc_start,
++    unsigned int* dpc_end,
++    unsigned int* dpc_current,
++    unsigned int* dpc_status,
++    unsigned int* dpc_clock,
++    unsigned int* dpc_bufbusy,
++    unsigned int* dpc_pipebusy,
++    unsigned int* dpc_tmem,
++    void* user_defined);
++
++void hle_execute(struct hle_t* hle);
++
++#endif
++
+diff --git a/src/platform/nead1080/hle_external.h b/src/platform/nead1080/hle_external.h
+new file mode 100644
+index 0000000..766cc51
+--- /dev/null
++++ b/src/platform/nead1080/hle_external.h
+@@ -0,0 +1,46 @@
++/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
++ *   Mupen64plus-rsp-hle - hle_external.h                                  *
++ *   Mupen64Plus homepage: https://mupen64plus.org/                        *
++ *   Copyright (C) 2014 Bobby Smiles                                       *
++ *                                                                         *
++ *   This program is free software; you can redistribute it and/or modify  *
++ *   it under the terms of the GNU General Public License as published by  *
++ *   the Free Software Foundation; either version 2 of the License, or     *
++ *   (at your option) any later version.                                   *
++ *                                                                         *
++ *   This program is distributed in the hope that it will be useful,       *
++ *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
++ *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
++ *   GNU General Public License for more details.                          *
++ *                                                                         *
++ *   You should have received a copy of the GNU General Public License     *
++ *   along with this program; if not, write to the                         *
++ *   Free Software Foundation, Inc.,                                       *
++ *   51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.          *
++ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
++
++#ifndef HLE_EXTERNAL_H
++#define HLE_EXTERNAL_H
++
++#if defined(__GNUC__)
++#define ATTR_FMT(fmtpos, attrpos) __attribute__ ((format (printf, fmtpos, attrpos)))
++#else
++#define ATTR_FMT(fmtpos, attrpos)
++#endif
++
++/* users of the hle core are expected to define these functions */
++
++void HleVerboseMessage(void* user_defined, const char *message, ...) ATTR_FMT(2, 3);
++void HleInfoMessage(void* user_defined, const char *message, ...) ATTR_FMT(2, 3);
++void HleErrorMessage(void* user_defined, const char *message, ...) ATTR_FMT(2, 3);
++void HleWarnMessage(void* user_defined, const char *message, ...) ATTR_FMT(2, 3);
++
++void HleCheckInterrupts(void* user_defined);
++void HleProcessDlistList(void* user_defined);
++void HleProcessAlistList(void* user_defined);
++void HleProcessRdpList(void* user_defined);
++void HleShowCFB(void* user_defined);
++int HleForwardTask(void* user_defined);
++
++#endif
++
+diff --git a/src/platform/nead1080/hle_internal.h b/src/platform/nead1080/hle_internal.h
+new file mode 100644
+index 0000000..efdca5c
+--- /dev/null
++++ b/src/platform/nead1080/hle_internal.h
+@@ -0,0 +1,93 @@
++/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
++ *   Mupen64plus-rsp-hle - hle_internal.h                                  *
++ *   Mupen64Plus homepage: https://mupen64plus.org/                        *
++ *   Copyright (C) 2014 Bobby Smiles                                       *
++ *                                                                         *
++ *   This program is free software; you can redistribute it and/or modify  *
++ *   it under the terms of the GNU General Public License as published by  *
++ *   the Free Software Foundation; either version 2 of the License, or     *
++ *   (at your option) any later version.                                   *
++ *                                                                         *
++ *   This program is distributed in the hope that it will be useful,       *
++ *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
++ *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
++ *   GNU General Public License for more details.                          *
++ *                                                                         *
++ *   You should have received a copy of the GNU General Public License     *
++ *   along with this program; if not, write to the                         *
++ *   Free Software Foundation, Inc.,                                       *
++ *   51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.          *
++ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
++
++#ifndef HLE_INTERNAL_H
++#define HLE_INTERNAL_H
++
++#include <stdint.h>
++
++#include "ucodes.h"
++
++/* rsp hle internal state - internal usage only */
++struct hle_t
++{
++    unsigned char* dram;
++    unsigned char* dmem;
++    unsigned char* imem;
++
++    unsigned int* mi_intr;
++
++    unsigned int* sp_mem_addr;
++    unsigned int* sp_dram_addr;
++    unsigned int* sp_rd_length;
++    unsigned int* sp_wr_length;
++    unsigned int* sp_status;
++    unsigned int* sp_dma_full;
++    unsigned int* sp_dma_busy;
++    unsigned int* sp_pc;
++    unsigned int* sp_semaphore;
++
++    unsigned int* dpc_start;
++    unsigned int* dpc_end;
++    unsigned int* dpc_current;
++    unsigned int* dpc_status;
++    unsigned int* dpc_clock;
++    unsigned int* dpc_bufbusy;
++    unsigned int* dpc_pipebusy;
++    unsigned int* dpc_tmem;
++
++    /* for user convenience, this will be passed to "external" functions */
++    void* user_defined;
++
++    int hle_gfx;
++    int hle_aud;
++
++    /* alist.c */
++    uint8_t alist_buffer[0x1000];
++
++    /* alist_audio.c */
++    struct alist_audio_t alist_audio;
++
++    /* alist_naudio.c */
++    struct alist_naudio_t alist_naudio;
++
++    /* alist_nead.c */
++    struct alist_nead_t alist_nead;
++
++    /* mp3.c */
++    uint8_t  mp3_buffer[0x1000];
++
++    struct cached_ucodes_t cached_ucodes;
++};
++
++/* some mips interface interrupt flags */
++#define MI_INTR_SP                  0x1
++
++/* some rsp status flags */
++#define SP_STATUS_HALT             0x1
++#define SP_STATUS_BROKE            0x2
++#define SP_STATUS_INTR_ON_BREAK    0x40
++#define SP_STATUS_TASKDONE         0x200
++
++void rsp_break(struct hle_t* hle, unsigned int setbits);
++
++#endif
++
+diff --git a/src/platform/nead1080/memory.c b/src/platform/nead1080/memory.c
+new file mode 100644
+index 0000000..7d5066b
+--- /dev/null
++++ b/src/platform/nead1080/memory.c
+@@ -0,0 +1,74 @@
++/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
++ *   Mupen64plus-rsp-hle - memory.c                                        *
++ *   Mupen64Plus homepage: https://mupen64plus.org/                        *
++ *   Copyright (C) 2014 Bobby Smiles                                       *
++ *                                                                         *
++ *   This program is free software; you can redistribute it and/or modify  *
++ *   it under the terms of the GNU General Public License as published by  *
++ *   the Free Software Foundation; either version 2 of the License, or     *
++ *   (at your option) any later version.                                   *
++ *                                                                         *
++ *   This program is distributed in the hope that it will be useful,       *
++ *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
++ *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
++ *   GNU General Public License for more details.                          *
++ *                                                                         *
++ *   You should have received a copy of the GNU General Public License     *
++ *   along with this program; if not, write to the                         *
++ *   Free Software Foundation, Inc.,                                       *
++ *   51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.          *
++ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
++
++#include <string.h>
++
++#include "memory.h"
++
++/* Global functions */
++void load_u8(uint8_t* dst, const unsigned char* buffer, unsigned address, size_t count)
++{
++    while (count != 0) {
++        *(dst++) = *u8(buffer, address);
++        address += 1;
++        --count;
++    }
++}
++
++void load_u16(uint16_t* dst, const unsigned char* buffer, unsigned address, size_t count)
++{
++    while (count != 0) {
++        *(dst++) = *u16(buffer, address);
++        address += 2;
++        --count;
++    }
++}
++
++void load_u32(uint32_t* dst, const unsigned char* buffer, unsigned address, size_t count)
++{
++    /* Optimization for uint32_t */
++    memcpy(dst, u32(buffer, address), count * sizeof(uint32_t));
++}
++
++void store_u8(unsigned char* buffer, unsigned address, const uint8_t* src, size_t count)
++{
++    while (count != 0) {
++        *u8(buffer, address) = *(src++);
++        address += 1;
++        --count;
++    }
++}
++
++void store_u16(unsigned char* buffer, unsigned address, const uint16_t* src, size_t count)
++{
++    while (count != 0) {
++        *u16(buffer, address) = *(src++);
++        address += 2;
++        --count;
++    }
++}
++
++void store_u32(unsigned char* buffer, unsigned address, const uint32_t* src, size_t count)
++{
++    /* Optimization for uint32_t */
++    memcpy(u32(buffer, address), src, count * sizeof(uint32_t));
++}
++
+diff --git a/src/platform/nead1080/memory.h b/src/platform/nead1080/memory.h
+new file mode 100644
+index 0000000..9c85104
+--- /dev/null
++++ b/src/platform/nead1080/memory.h
+@@ -0,0 +1,185 @@
++/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
++ *   Mupen64plus-rsp-hle - memory.h                                        *
++ *   Mupen64Plus homepage: https://mupen64plus.org/                        *
++ *   Copyright (C) 2014 Bobby Smiles                                       *
++ *                                                                         *
++ *   This program is free software; you can redistribute it and/or modify  *
++ *   it under the terms of the GNU General Public License as published by  *
++ *   the Free Software Foundation; either version 2 of the License, or     *
++ *   (at your option) any later version.                                   *
++ *                                                                         *
++ *   This program is distributed in the hope that it will be useful,       *
++ *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
++ *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
++ *   GNU General Public License for more details.                          *
++ *                                                                         *
++ *   You should have received a copy of the GNU General Public License     *
++ *   along with this program; if not, write to the                         *
++ *   Free Software Foundation, Inc.,                                       *
++ *   51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.          *
++ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
++
++#ifndef MEMORY_H
++#define MEMORY_H
++
++#include <assert.h>
++#include <stddef.h>
++#include <stdint.h>
++
++#include "common.h"
++#include "hle_internal.h"
++
++#ifdef M64P_BIG_ENDIAN
++#define S 0
++#define S16 0
++#define S8 0
++#else
++#define S 1
++#define S16 2
++#define S8 3
++#endif
++
++enum {
++    TASK_TYPE               = 0xfc0,
++    TASK_FLAGS              = 0xfc4,
++    TASK_UCODE_BOOT         = 0xfc8,
++    TASK_UCODE_BOOT_SIZE    = 0xfcc,
++    TASK_UCODE              = 0xfd0,
++    TASK_UCODE_SIZE         = 0xfd4,
++    TASK_UCODE_DATA         = 0xfd8,
++    TASK_UCODE_DATA_SIZE    = 0xfdc,
++    TASK_DRAM_STACK         = 0xfe0,
++    TASK_DRAM_STACK_SIZE    = 0xfe4,
++    TASK_OUTPUT_BUFF        = 0xfe8,
++    TASK_OUTPUT_BUFF_SIZE   = 0xfec,
++    TASK_DATA_PTR           = 0xff0,
++    TASK_DATA_SIZE          = 0xff4,
++    TASK_YIELD_DATA_PTR     = 0xff8,
++    TASK_YIELD_DATA_SIZE    = 0xffc
++};
++
++static inline unsigned int align(unsigned int x, unsigned amount)
++{
++    --amount;
++    return (x + amount) & ~amount;
++}
++
++static inline uint8_t* u8(const unsigned char* buffer, unsigned address)
++{
++    return (uint8_t*)(buffer + (address ^ S8));
++}
++
++static inline uint16_t* u16(const unsigned char* buffer, unsigned address)
++{
++    assert((address & 1) == 0);
++    return (uint16_t*)(buffer + (address ^ S16));
++}
++
++static inline uint32_t* u32(const unsigned char* buffer, unsigned address)
++{
++    assert((address & 3) == 0);
++    return (uint32_t*)(buffer + address);
++}
++
++void load_u8 (uint8_t*  dst, const unsigned char* buffer, unsigned address, size_t count);
++void load_u16(uint16_t* dst, const unsigned char* buffer, unsigned address, size_t count);
++void load_u32(uint32_t* dst, const unsigned char* buffer, unsigned address, size_t count);
++void store_u8 (unsigned char* buffer, unsigned address, const uint8_t*  src, size_t count);
++void store_u16(unsigned char* buffer, unsigned address, const uint16_t* src, size_t count);
++void store_u32(unsigned char* buffer, unsigned address, const uint32_t* src, size_t count);
++
++
++/* convenient functions for DMEM access */
++static inline uint8_t* dmem_u8(struct hle_t* hle, uint16_t address)
++{
++    return u8(hle->dmem, address & 0xfff);
++}
++
++static inline uint16_t* dmem_u16(struct hle_t* hle, uint16_t address)
++{
++    return u16(hle->dmem, address & 0xfff);
++}
++
++static inline uint32_t* dmem_u32(struct hle_t* hle, uint16_t address)
++{
++    return u32(hle->dmem, address & 0xfff);
++}
++
++static inline void dmem_load_u8(struct hle_t* hle, uint8_t* dst, uint16_t address, size_t count)
++{
++    load_u8(dst, hle->dmem, address & 0xfff, count);
++}
++
++static inline void dmem_load_u16(struct hle_t* hle, uint16_t* dst, uint16_t address, size_t count)
++{
++    load_u16(dst, hle->dmem, address & 0xfff, count);
++}
++
++static inline void dmem_load_u32(struct hle_t* hle, uint32_t* dst, uint16_t address, size_t count)
++{
++    load_u32(dst, hle->dmem, address & 0xfff, count);
++}
++
++static inline void dmem_store_u8(struct hle_t* hle, const uint8_t* src, uint16_t address, size_t count)
++{
++    store_u8(hle->dmem, address & 0xfff, src, count);
++}
++
++static inline void dmem_store_u16(struct hle_t* hle, const uint16_t* src, uint16_t address, size_t count)
++{
++    store_u16(hle->dmem, address & 0xfff, src, count);
++}
++
++static inline void dmem_store_u32(struct hle_t* hle, const uint32_t* src, uint16_t address, size_t count)
++{
++    store_u32(hle->dmem, address & 0xfff, src, count);
++}
++
++/* convenient functions DRAM access */
++static inline uint8_t* dram_u8(struct hle_t* hle, uint32_t address)
++{
++    return u8(hle->dram, address & 0xffffff);
++}
++
++static inline uint16_t* dram_u16(struct hle_t* hle, uint32_t address)
++{
++    return u16(hle->dram, address & 0xffffff);
++}
++
++static inline uint32_t* dram_u32(struct hle_t* hle, uint32_t address)
++{
++    return u32(hle->dram, address & 0xffffff);
++}
++
++static inline void dram_load_u8(struct hle_t* hle, uint8_t* dst, uint32_t address, size_t count)
++{
++    load_u8(dst, hle->dram, address & 0xffffff, count);
++}
++
++static inline void dram_load_u16(struct hle_t* hle, uint16_t* dst, uint32_t address, size_t count)
++{
++    load_u16(dst, hle->dram, address & 0xffffff, count);
++}
++
++static inline void dram_load_u32(struct hle_t* hle, uint32_t* dst, uint32_t address, size_t count)
++{
++    load_u32(dst, hle->dram, address & 0xffffff, count);
++}
++
++static inline void dram_store_u8(struct hle_t* hle, const uint8_t* src, uint32_t address, size_t count)
++{
++    store_u8(hle->dram, address & 0xffffff, src, count);
++}
++
++static inline void dram_store_u16(struct hle_t* hle, const uint16_t* src, uint32_t address, size_t count)
++{
++    store_u16(hle->dram, address & 0xffffff, src, count);
++}
++
++static inline void dram_store_u32(struct hle_t* hle, const uint32_t* src, uint32_t address, size_t count)
++{
++    store_u32(hle->dram, address & 0xffffff, src, count);
++}
++
++#endif
++
+diff --git a/src/platform/nead1080/nead_1080.c b/src/platform/nead1080/nead_1080.c
+new file mode 100644
+index 0000000..a21efca
+--- /dev/null
++++ b/src/platform/nead1080/nead_1080.c
+@@ -0,0 +1,293 @@
++/* 1080 Snowboarding's audio microcode (the "nead" family, 24 commands) on the
++ * CPU, for the 3DS port: the commands that mupen64plus-rsp-hle's generic nead
++ * handlers do differently from this build of the microcode are written here
++ * from the microcode itself (envelope mixer, filter, zero-order-hold
++ * resample, resample's start modes and rounding, mixer and gain rounding,
++ * duplicate, the copy command 16), and the rest use mupen64plus-rsp-hle's
++ * alist.c. Checked command by command against the recompiled microcode
++ * (tools: nead_test.cpp).
++ *
++ * Based on mupen64plus-rsp-hle (alist_nead.c), GPL-2.0-or-later.
++ */
++#include <stdbool.h>
++#include <stdint.h>
++#include <string.h>
++
++#include "alist.h"
++#include "arithmetics.h"
++#include "common.h"
++#include "hle_external.h"
++#include "hle_internal.h"
++#include "memory.h"
++
++/* Host tests: DMA lengths as librecomp runs them (len + 1 bytes, not rounded up to 8 as the RSP does). */
++int nead1080_librecomp_dma = 0;
++
++/* State the microcode keeps in registers between commands. */
++static struct {
++    uint16_t in, out, count;        /* SETBUFF */
++    uint32_t loop;                  /* SETLOOP */
++    uint16_t env[8];                /* $v1: volume L (2), R (2), wet (2) */
++    uint16_t step_l, step_r, step_w;/* $21, $22, $11 */
++    uint16_t filter_count;          /* $15 after a filter setup */
++    uint8_t scratch[0x40];          /* DMEM 0xFC0..0xFFF, RDRAM byte order */
++} s;
++
++static inline int16_t* smp(struct hle_t* hle, uint16_t dmem) { return (int16_t*)(hle->alist_buffer + ((dmem ^ S16) & 0xffe)); }
++static inline int16_t sat16(int64_t v) { return v > 32767 ? 32767 : v < -32768 ? -32768 : (int16_t)v; }
++/* RSP vmudm: signed x unsigned, the high half. */
++static inline int16_t mudm(int16_t a, uint16_t b) { return (int16_t)(((int32_t)a * (int32_t)b) >> 16); }
++/* RSP vmulf: fractional multiply, rounded. */
++static inline int16_t mulf(int16_t a, int16_t b) { return sat16(((int64_t)a * b * 2 + 0x8000) >> 16); }
++
++static inline uint16_t scr16(unsigned off) { return (uint16_t)((s.scratch[(off) ^ 3] << 8) | s.scratch[(off + 1) ^ 3]); }
++static inline void scr16_set(unsigned off, uint16_t v) { s.scratch[off ^ 3] = (uint8_t)(v >> 8); s.scratch[(off + 1) ^ 3] = (uint8_t)v; }
++static void scr_from_dram(struct hle_t* hle, unsigned off, uint32_t address, unsigned len) {
++    for (unsigned i = 0; i < len; i++) s.scratch[(off + i) ^ 3] = *dram_u8(hle, (address & 0xfffff8) + i);
++}
++static void scr_to_dram(struct hle_t* hle, unsigned off, uint32_t address, unsigned len) {
++    for (unsigned i = 0; i < len; i++) *dram_u8(hle, (address & 0xfffff8) + i) = s.scratch[(off + i) ^ 3];
++}
++
++static void UNKNOWN(struct hle_t* hle, uint32_t w1, uint32_t w2) { (void)hle; (void)w1; (void)w2; }
++
++static void LOADADPCM(struct hle_t* hle, uint32_t w1, uint32_t w2) {
++    dram_load_u16(hle, (uint16_t*)hle->alist_nead.table, w2 & 0xffffff, (uint16_t)w1 >> 1);
++}
++static void SETLOOP(struct hle_t* hle, uint32_t w1, uint32_t w2) { (void)hle; (void)w1; s.loop = w2 & 0xffffff; }
++static void SETBUFF(struct hle_t* hle, uint32_t w1, uint32_t w2) { (void)hle; s.in = w1; s.out = w2 >> 16; s.count = w2; }
++
++static void ADPCM(struct hle_t* hle, uint32_t w1, uint32_t w2) {
++    uint8_t flags = w1 >> 16;
++    alist_adpcm(hle, flags & 1, flags & 2, flags & 4, s.out, s.in, (s.count + 0x1f) & ~0x1f,
++                hle->alist_nead.table, s.loop, w2 & 0xffffff);
++}
++
++static void CLEARBUFF(struct hle_t* hle, uint32_t w1, uint32_t w2) {
++    uint16_t count = w2 & 0xfff;
++    if (count) alist_clear(hle, (uint16_t)w1, count);
++}
++static void LOADBUFF(struct hle_t* hle, uint32_t w1, uint32_t w2) { alist_load(hle, w1 & 0xfff, w2 & 0xffffff, (w1 >> 12) & 0xfff); }
++static void SAVEBUFF(struct hle_t* hle, uint32_t w1, uint32_t w2) { alist_save(hle, w1 & 0xfff, w2 & 0xffffff, (w1 >> 12) & 0xfff); }
++
++/* MIXER: dst = dst * 0x7fff + src * gain, as vmulf + vmacf (rounded), 16 samples at a time. */
++static void MIXER(struct hle_t* hle, uint32_t w1, uint32_t w2) {
++    int count = (w1 >> 12) & 0xff0;
++    int16_t gain = (int16_t)w1;
++    uint16_t dst = w2, src = w2 >> 16;
++    do {
++        for (int i = 0; i < 32; i += 2) {
++            int16_t* d = smp(hle, dst + i);
++            int64_t acc = (int64_t)*d * 0x7fff * 2 + 0x8000 + (int64_t)*smp(hle, src + i) * gain * 2;
++            *d = sat16(acc >> 16);
++        }
++        dst += 32; src += 32; count -= 32;
++    } while (count > 0);
++}
++
++/* ADDMIXER: 32 samples at a time, saturating. */
++static void ADDMIXER(struct hle_t* hle, uint32_t w1, uint32_t w2) {
++    int count = (w1 >> 12) & 0xff0;
++    uint16_t dst = w2, src = w2 >> 16;
++    do {
++        for (int i = 0; i < 64; i += 2) { int16_t* d = smp(hle, dst + i); *d = sat16((int32_t)*d + *smp(hle, src + i)); }
++        dst += 64; src += 64; count -= 64;
++    } while (count > 0);
++}
++
++/* HILOGAIN: gain = integer (w1 bits 20-23) + fraction (bits 16-19) / 16, unsigned. */
++static void HILOGAIN(struct hle_t* hle, uint32_t w1, uint32_t w2) {
++    int count = w1 & 0xffff;
++    const int32_t ip = (w1 >> 20) & 0xf, frac = ((w1 >> 16) & 0xf) << 12;
++    uint16_t dmem = w2 >> 16;
++    do {
++        for (int i = 0; i < 32; i += 2) {
++            int16_t* d = smp(hle, dmem + i);
++            int64_t acc = (int64_t)*d * frac + (((int64_t)*d * ip) << 16);
++            *d = sat16(acc >> 16);
++        }
++        dmem += 32; count -= 32;
++    } while (count > 0);
++}
++
++static void DMEMMOVE(struct hle_t* hle, uint32_t w1, uint32_t w2) {
++    uint16_t count = w2;
++    if (count) alist_move(hle, w2 >> 16, (uint16_t)w1, (count + 3) & ~3);
++}
++
++/* DUPLICATE: the same 128 bytes, count times. */
++static void DUPLICATE(struct hle_t* hle, uint32_t w1, uint32_t w2) {
++    int count = (w1 >> 16) & 0xff;
++    uint16_t src = w1, dst = w2 >> 16;
++    uint8_t block[128];
++    for (int i = 0; i < 128; i++) block[i] = hle->alist_buffer[((src + i) ^ S8) & 0xfff];
++    do {
++        for (int i = 0; i < 128; i++) hle->alist_buffer[((dst + i) ^ S8) & 0xfff] = block[i];
++        dst += 128; count--;
++    } while (count > 0);
++}
++
++/* Command 16: count copies of len bytes (32 at a time), the source running on. */
++static void COPY16(struct hle_t* hle, uint32_t w1, uint32_t w2) {
++    int count = (w1 >> 16) & 0xff;
++    uint16_t src = w1, dst = w2 >> 16;
++    do {
++        count--;
++        int len = w2 & 0xffff;
++        do {
++            uint8_t chunk[32];
++            for (int i = 0; i < 32; i++) chunk[i] = hle->alist_buffer[((src + i) ^ S8) & 0xfff];
++            for (int i = 0; i < 32; i++) hle->alist_buffer[((dst + i) ^ S8) & 0xfff] = chunk[i];
++            src += 32; dst += 32; len -= 32;
++        } while (len > 0);
++    } while (count > 0);
++}
++
++static void INTERL(struct hle_t* hle, uint32_t w1, uint32_t w2) { alist_copy_every_other_sample(hle, (uint16_t)w2, w2 >> 16, (uint16_t)w1); }
++static void INTERLEAVE(struct hle_t* hle, uint32_t w1, uint32_t w2) { alist_interleave(hle, (uint16_t)w1, w2 >> 16, (uint16_t)w2, (w1 >> 12) & 0xff0); }
++
++/* RESAMPLE: 4-tap interpolation with the microcode's table (DMEM 0xE0) and rounding.
++ * flags: 1 start from silence, 2 two earlier samples (every other one of the
++ * saved four), 4 eight earlier samples (each saved one twice), else four. */
++static void RESAMPLE(struct hle_t* hle, uint32_t w1, uint32_t w2) {
++    const uint8_t flags = w1 >> 16;
++    const uint32_t pitch = (uint32_t)(uint16_t)w1 << 1, address = w2 & 0xffffff;
++    int16_t st[4] = { 0, 0, 0, 0 };
++    uint32_t accu = 0;
++    if (!(flags & 1)) {
++        for (int i = 0; i < 4; i++) st[i] = (int16_t)*dram_u16(hle, address + 2 * i);
++        accu = *dram_u16(hle, address + 8);
++    }
++    uint16_t ipos;
++    if (flags & 2) { ipos = s.in - 4; *smp(hle, ipos) = st[0]; *smp(hle, ipos + 2) = st[2]; }
++    else if (flags & 4) { ipos = s.in - 16; for (int i = 0; i < 8; i++) *smp(hle, ipos + 2 * i) = st[i >> 1]; }
++    else { ipos = s.in - 8; for (int i = 0; i < 4; i++) *smp(hle, ipos + 2 * i) = st[i]; }
++    uint16_t opos = s.out;
++    int count = s.count;
++    do {
++        for (int k = 0; k < 8; k++) {
++            const unsigned lut = 0xe0 + ((accu >> 10) & 0x3f) * 8;
++            int16_t p[4];
++            for (int t = 0; t < 4; t++) p[t] = mulf(*smp(hle, ipos + 2 * t), *smp(hle, lut + 2 * t));
++            *smp(hle, opos + 2 * k) = sat16((int32_t)sat16((int32_t)p[0] + p[1]) + sat16((int32_t)p[2] + p[3]));
++            accu += pitch;
++            ipos += (accu >> 16) * 2;
++            accu &= 0xffff;
++        }
++        opos += 16; count -= 16;
++    } while (count > 0);
++    for (int i = 0; i < 4; i++) *dram_u16(hle, address + 2 * i) = (uint16_t)*smp(hle, ipos + 2 * i);
++    *dram_u16(hle, address + 8) = (uint16_t)accu;
++}
++
++/* RESAMPLE_ZOH: byte position in Q16, pitch x4, four samples at a time. */
++static void RESAMPLE_ZOH(struct hle_t* hle, uint32_t w1, uint32_t w2) {
++    uint32_t pos = ((uint32_t)s.in << 16) | (w2 & 0xffff);
++    const uint32_t step = (w1 & 0xffff) << 2;
++    uint16_t out = s.out;
++    int count = (int16_t)s.count;
++    do {
++        for (int i = 0; i < 4; i++) { *smp(hle, out + 2 * i) = *smp(hle, (pos >> 16) & 0xfffe); pos += step; }
++        out += 8; count -= 8;
++    } while (count > 0);
++}
++
++static void ENVSETUP1(struct hle_t* hle, uint32_t w1, uint32_t w2) {
++    (void)hle;
++    memset(s.env, 0, sizeof(s.env));
++    s.step_w = w1 & 0xffff;
++    s.env[4] = (w1 >> 8) & 0xff00;
++    s.env[5] = s.env[4] + s.step_w;
++    s.step_l = w2 >> 16;
++    s.step_r = w2;
++}
++static void ENVSETUP2(struct hle_t* hle, uint32_t w1, uint32_t w2) {
++    (void)hle; (void)w1;
++    s.env[0] = w2 >> 16; s.env[1] = s.env[0] + s.step_l;
++    s.env[2] = w2;       s.env[3] = s.env[2] + s.step_r;
++}
++
++/* ENVMIXER: 16 samples at a time, the first 8 at one volume and the next 8
++ * at the next; each pass the volumes move on by twice their steps. */
++static void ENVMIXER(struct hle_t* hle, uint32_t w1, uint32_t w2) {
++    uint16_t in = (w1 >> 12) & 0xff0;
++    int count = (w1 >> 8) & 0xff;
++    const bool swap = (w1 >> 4) & 1;
++    uint16_t dl = (w2 >> 20) & 0xff0, dr = (w2 >> 12) & 0xff0, wl = (w2 >> 4) & 0xff0, wr = (w2 << 4) & 0xff0;
++    const uint16_t x0 = (uint16_t)-(int)((w1 & 2) >> 1), x1 = (uint16_t)-(int)(w1 & 1);
++    const uint16_t x2 = (uint16_t)-(int)((w1 & 8) >> 1), x3 = (uint16_t)-(int)((w1 & 4) >> 1);
++    const uint16_t sl = (uint16_t)(s.step_l * 2), sr = (uint16_t)(s.step_r * 2), sw = (uint16_t)(s.step_w * 2);
++    do {
++        for (int h = 0; h < 2; h++) {
++            for (int i = 0; i < 8; i++) {
++                const uint16_t o = (uint16_t)(h * 16 + i * 2);
++                const int16_t x = *smp(hle, in + o);
++                const int16_t a = (int16_t)(mudm(x, s.env[0 + h]) ^ x0), b = (int16_t)(mudm(x, s.env[2 + h]) ^ x1);
++                int16_t* p;
++                p = smp(hle, dl + o); *p = sat16((int32_t)*p + a);
++                p = smp(hle, dr + o); *p = sat16((int32_t)*p + b);
++                const int16_t wa = (int16_t)(mudm(a, s.env[4 + h]) ^ x2), wb = (int16_t)(mudm(b, s.env[4 + h]) ^ x3);
++                p = smp(hle, wl + o); *p = sat16((int32_t)*p + (swap ? wb : wa));
++                p = smp(hle, wr + o); *p = sat16((int32_t)*p + (swap ? wa : wb));
++            }
++        }
++        s.env[0] += sl; s.env[1] += sl; s.env[2] += sr; s.env[3] += sr; s.env[4] += sw; s.env[5] += sw;
++        in += 32; dl += 32; dr += 32; wl += 32; wr += 32;
++        count -= 16;
++    } while (count > 0);
++}
++
++/* FILTER. flags 2+: setup (count, and the 8 coefficients: DMA of 0x18 bytes
++ * to DMEM 0xFE0). flags 0 (state from RDRAM) / 1 (from silence): the run.
++ * Output lane j of each 8 samples = sum over the 15 samples x[-7..7] of
++ * C[j - i] x[i], C read from DMEM 0xFE0 + 2n (zeros below it). */
++static void FILTER(struct hle_t* hle, uint32_t w1, uint32_t w2) {
++    const uint8_t flags = w1 >> 16;
++    const uint32_t address = w2 & 0xffffff;
++    memset(&s.scratch[0x00], 0, 0x10);
++    if (flags > 1) {
++        s.filter_count = w1;
++        memset(&s.scratch[0x10], 0, 0x10);
++        memset(&s.scratch[0x30], 0, 0x10);
++        scr_from_dram(hle, 0x20, address, 0x10);
++        return;
++    }
++    if (flags == 0) scr_from_dram(hle, 0x00, address, 0x10);
++    int16_t prev[8], cur[8];
++    for (int i = 0; i < 8; i++) prev[i] = (int16_t)scr16(2 * i);
++    int16_t C[30];   /* C[n + 15] = DMEM 0xFE0 + 2n, n = -15..14 */
++    for (int n = -15; n <= 14; n++) C[n + 15] = (int16_t)scr16(0x20 + 2 * n);
++    uint16_t dmem = w1;
++    int count = s.filter_count;
++    do {
++        for (int i = 0; i < 8; i++) cur[i] = *smp(hle, dmem + 2 * i);
++        for (int j = 0; j < 8; j++) {
++            int64_t acc = 0x8000;
++            for (int i = -7; i <= 7; i++) {
++                const int16_t x = i < 0 ? prev[8 + i] : cur[i];
++                acc += (int64_t)C[j - i + 15] * x * 2;
++            }
++            *smp(hle, dmem + 2 * j) = sat16(acc >> 16);
++        }
++        memcpy(prev, cur, sizeof(prev));
++        dmem += 16; count -= 16;
++    } while (count > 0);
++    for (int i = 0; i < 8; i++) scr16_set(2 * i, (uint16_t)cur[i]);
++    scr_to_dram(hle, 0x00, address, 0x10);
++}
++
++void nead1080_begin_task(const uint8_t* task_copy_dmem_fc0) {
++    memcpy(s.scratch, task_copy_dmem_fc0, 0x40);
++}
++
++void alist_process_nead_1080_port(struct hle_t* hle) {
++    static const acmd_callback_t ABI[0x18] = {
++        UNKNOWN,        ADPCM,          CLEARBUFF,      UNKNOWN,
++        ADDMIXER,       RESAMPLE,       RESAMPLE_ZOH,   FILTER,
++        SETBUFF,        DUPLICATE,      DMEMMOVE,       LOADADPCM,
++        MIXER,          INTERLEAVE,     HILOGAIN,       SETLOOP,
++        COPY16,         INTERL,         ENVSETUP1,      ENVMIXER,
++        LOADBUFF,       SAVEBUFF,       ENVSETUP2,      UNKNOWN
++    };
++    alist_process(hle, ABI, 0x18);
++}
+diff --git a/src/platform/nead1080/nead_shim.c b/src/platform/nead1080/nead_shim.c
+new file mode 100644
+index 0000000..db1c061
+--- /dev/null
++++ b/src/platform/nead1080/nead_shim.c
+@@ -0,0 +1,42 @@
++/* Glue between mupen64plus-rsp-hle's audio list code (GPL-2) and the
++   recomp runtime: runs 1080 Snowboarding's audio task (nead ABI) on the CPU. */
++#include <stdarg.h>
++#include <stdio.h>
++#include <string.h>
++#include <stdlib.h>
++#include "hle_internal.h"
++#include "ucodes.h"
++void alist_process_nead_1080_port(struct hle_t* hle);
++void nead1080_begin_task(const unsigned char* fc0);
++
++static struct hle_t g_hle;
++static unsigned char g_dmem[0x1000] __attribute__((aligned(16)));
++static unsigned int g_status;
++static int g_warns;
++
++void HleVerboseMessage(void* u, const char* m, ...) { (void)u; (void)m; }
++void HleInfoMessage(void* u, const char* m, ...) { (void)u; (void)m; }
++void HleErrorMessage(void* u, const char* m, ...) { va_list a; (void)u; if (g_warns++ < 8) { va_start(a, m); fprintf(stderr, "[nead] "); vfprintf(stderr, m, a); fputc('\n', stderr); va_end(a); } }
++void HleWarnMessage(void* u, const char* m, ...) { va_list a; (void)u; if (g_warns++ < 8) { va_start(a, m); fprintf(stderr, "[nead] "); vfprintf(stderr, m, a); fputc('\n', stderr); va_end(a); } }
++int HleForwardTask(void* u) { (void)u; return -1; }
++void rsp_break(struct hle_t* hle, unsigned int setbits) { (void)hle; g_status |= setbits; }
++
++/* task: the OSTask as librecomp copies it to DMEM 0xFC0 (host-order words). */
++void nead1080_run(unsigned char* rdram, const void* task) {
++    g_hle.dram = rdram;
++    g_hle.dmem = g_dmem;
++    g_hle.sp_status = &g_status;
++    /* As librecomp's run_task: DMEM 0..0xF80 from the task's ucode data, then the task at 0xFC0. */
++    {
++        unsigned int ud;
++        memcpy(&ud, (const unsigned char*)task + 0x18, 4);
++        ud &= 0xFFFFF8;
++        memcpy(g_dmem, rdram + ud, 0xF80);
++        memcpy(g_hle.alist_buffer, rdram + ud, 0xF80);
++    }
++    memcpy(&g_dmem[0xFC0], task, 0x40);
++    nead1080_begin_task(&g_dmem[0xFC0]);
++    alist_process_nead_1080_port(&g_hle);
++}
++unsigned char* nead1080_dmem(void) { return g_dmem; }
++void nead1080_reset(void) { memset(&g_hle.alist_nead, 0, sizeof(g_hle.alist_nead)); memset(g_dmem, 0, sizeof(g_dmem)); memset(g_hle.alist_buffer, 0, sizeof(g_hle.alist_buffer)); }
+diff --git a/src/platform/nead1080/ucodes.h b/src/platform/nead1080/ucodes.h
+new file mode 100644
+index 0000000..8d12bfb
+--- /dev/null
++++ b/src/platform/nead1080/ucodes.h
+@@ -0,0 +1,171 @@
++/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
++ *   Mupen64plus-rsp-hle - ucodes.h                                        *
++ *   Mupen64Plus homepage: https://mupen64plus.org/                        *
++ *   Copyright (C) 2014 Bobby Smiles                                       *
++ *                                                                         *
++ *   This program is free software; you can redistribute it and/or modify  *
++ *   it under the terms of the GNU General Public License as published by  *
++ *   the Free Software Foundation; either version 2 of the License, or     *
++ *   (at your option) any later version.                                   *
++ *                                                                         *
++ *   This program is distributed in the hope that it will be useful,       *
++ *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
++ *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
++ *   GNU General Public License for more details.                          *
++ *                                                                         *
++ *   You should have received a copy of the GNU General Public License     *
++ *   along with this program; if not, write to the                         *
++ *   Free Software Foundation, Inc.,                                       *
++ *   51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.          *
++ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
++
++#ifndef UCODES_H
++#define UCODES_H
++
++#include <stdint.h>
++
++#define CACHED_UCODES_MAX_SIZE 16
++
++struct hle_t;
++
++typedef void(*ucode_func_t)(struct hle_t* hle);
++
++struct ucode_info_t {
++    uint32_t     uc_start;
++    uint32_t     uc_dstart;
++    uint16_t     uc_dsize;
++    ucode_func_t uc_pfunc;
++};
++
++struct cached_ucodes_t {
++    struct ucode_info_t infos[CACHED_UCODES_MAX_SIZE];
++    int count;
++};
++
++/* cic_x105 ucode */
++void cicx105_ucode(struct hle_t* hle);
++
++
++/* audio list ucodes - audio */
++enum { N_SEGMENTS = 16 };
++struct alist_audio_t {
++    /* segments */
++    uint32_t segments[N_SEGMENTS];
++
++    /* main buffers */
++    uint16_t in;
++    uint16_t out;
++    uint16_t count;
++
++    /* auxiliary buffers */
++    uint16_t dry_right;
++    uint16_t wet_left;
++    uint16_t wet_right;
++
++    /* gains */
++    int16_t dry;
++    int16_t wet;
++
++    /* envelopes (0:left, 1:right) */
++    int16_t vol[2];
++    int16_t target[2];
++    int32_t rate[2];
++
++    /* ADPCM loop point address */
++    uint32_t loop;
++
++    /* storage for ADPCM table and polef coefficients */
++    int16_t table[16 * 8];
++};
++
++void alist_process_audio   (struct hle_t* hle);
++void alist_process_audio_ge(struct hle_t* hle);
++void alist_process_audio_bc(struct hle_t* hle);
++
++
++/* audio list ucodes - naudio */
++struct alist_naudio_t {
++    /* gains */
++    int16_t dry;
++    int16_t wet;
++
++    /* envelopes (0:left, 1:right) */
++    int16_t vol[2];
++    int16_t target[2];
++    int32_t rate[2];
++
++    /* ADPCM loop point address */
++    uint32_t loop;
++
++    /* storage for ADPCM table and polef coefficients */
++    int16_t table[16 * 8];
++};
++
++void alist_process_naudio     (struct hle_t* hle);
++void alist_process_naudio_bk  (struct hle_t* hle);
++void alist_process_naudio_dk  (struct hle_t* hle);
++void alist_process_naudio_mp3 (struct hle_t* hle);
++void alist_process_naudio_cbfd(struct hle_t* hle);
++
++
++/* audio list ucodes - nead */
++struct alist_nead_t {
++    /* main buffers */
++    uint16_t in;
++    uint16_t out;
++    uint16_t count;
++
++    /* envmixer ramps */
++    uint16_t env_values[3];
++    uint16_t env_steps[3];
++
++    /* ADPCM loop point address */
++    uint32_t loop;
++
++    /* storage for ADPCM table and polef coefficients */
++    int16_t table[16 * 8];
++
++    /* filter audio command state */
++    uint16_t filter_count;
++    uint32_t filter_lut_address[2];
++};
++
++void alist_process_nead_mk  (struct hle_t* hle);
++void alist_process_nead_sfj (struct hle_t* hle);
++void alist_process_nead_sf  (struct hle_t* hle);
++void alist_process_nead_fz  (struct hle_t* hle);
++void alist_process_nead_wrjb(struct hle_t* hle);
++void alist_process_nead_ys  (struct hle_t* hle);
++void alist_process_nead_1080(struct hle_t* hle);
++void alist_process_nead_oot (struct hle_t* hle);
++void alist_process_nead_mm  (struct hle_t* hle);
++void alist_process_nead_mmb (struct hle_t* hle);
++void alist_process_nead_ac  (struct hle_t* hle);
++void alist_process_nead_mats(struct hle_t* hle);
++void alist_process_nead_efz (struct hle_t* hle);
++
++/* mp3 ucode */
++void mp3_task(struct hle_t* hle, unsigned int index, uint32_t address);
++
++
++/* musyx ucodes */
++void musyx_v1_task(struct hle_t* hle);
++void musyx_v2_task(struct hle_t* hle);
++
++
++/* jpeg ucodes */
++void jpeg_decode_PS0(struct hle_t* hle);
++void jpeg_decode_PS(struct hle_t* hle);
++void jpeg_decode_OB(struct hle_t* hle);
++
++/* Resident evil 2 ucode */
++void resize_bilinear_task(struct hle_t* hle);
++void decode_video_frame_task(struct hle_t* hle);
++void fill_video_double_buffer_task(struct hle_t* hle);
++
++/* hvqm2 ucode */
++void hvqm2_decode_sp1_task(struct hle_t* hle);
++void hvqm2_decode_sp2_task(struct hle_t* hle);
++
++#endif
++
+diff --git a/src/platform/nead1080_hle.cpp b/src/platform/nead1080_hle.cpp
+new file mode 100644
+index 0000000..e94c838
+--- /dev/null
++++ b/src/platform/nead1080_hle.cpp
+@@ -0,0 +1,9 @@
++#include "nead1080_hle.h"
++
++extern "C" void nead1080_run(unsigned char* rdram, const void* task);
++
++RspExitReason recomp3ds::nead1080_hle_run(uint8_t* rdram, uint32_t ucode_addr) {
++    (void)ucode_addr;
++    nead1080_run(rdram, &dmem[0xFC0]);
++    return RspExitReason::Broke;
++}
+diff --git a/src/platform/nead1080_hle.h b/src/platform/nead1080_hle.h
+new file mode 100644
+index 0000000..4e9228e
+--- /dev/null
++++ b/src/platform/nead1080_hle.h
+@@ -0,0 +1,15 @@
++// 1080 Snowboarding's audio microcode on the CPU (nead1080/README.txt):
++// about a tenth of the recompiled RSP code's time. GPL-2.0-or-later code.
++#ifndef RECOMP3DS_NEAD1080_HLE_H
++#define RECOMP3DS_NEAD1080_HLE_H
++
++#include <cstdint>
++
++#include "librecomp/rsp.hpp"
++
++namespace recomp3ds {
++// Drop-in RspUcodeFunc: reads the OSTask that librecomp copied to DMEM 0xFC0.
++RspExitReason nead1080_hle_run(uint8_t* rdram, uint32_t ucode_addr);
++}
++
++#endif
+diff --git a/src/platform/recomp3ds.h b/src/platform/recomp3ds.h
+index 6a1648b..20106e7 100644
+--- a/src/platform/recomp3ds.h
++++ b/src/platform/recomp3ds.h
+@@ -36,7 +36,7 @@ struct ButtonMap {
+ // the naudio family (n_aspMain: DK64, Banjo; naudio_hle.cpp) or libaudio's
+ // ABI 1 aspMain (Goemon; aspmain_hle.cpp). They differ in their command
+ // numbers and DMEM layout, so the wrong one garbles every sound.
+-enum class AudioHle : uint8_t { Naudio, Aspmain };
++enum class AudioHle : uint8_t { Naudio, Aspmain, Nead1080 };   // Nead1080: nead1080_hle.h (GPL-2)
+ 
+ // The settings menu's pages; the stereo rows are on Page3D and the stick
+ // deadzones on PageControls. Empty pages are skipped.
+diff --git a/src/platform/recomp3ds_run.cpp b/src/platform/recomp3ds_run.cpp
+index 8c1979a..5dff899 100644
+--- a/src/platform/recomp3ds_run.cpp
++++ b/src/platform/recomp3ds_run.cpp
+@@ -29,6 +29,7 @@ namespace recomp { uint32_t heap_rdram_address() __attribute__((weak)); }
+ #include "recomp3ds.h"
+ #include "recomp3ds_internal.h"
+ #include "naudio_hle.h"
++#include "nead1080_hle.h"
+ #include "dsp_synth.h"
+ #include "aspmain_hle.h"
+ #include "audio_hle_diff.h"
+@@ -135,12 +136,14 @@ RspUcodeFunc* timed_get_ucode(const OSTask* task) {
+             }
+             if (g_audio_hle) {
+                 fprintf(stderr, "recomp3ds: audio task interpreted on the CPU (%s; dbg_audio_rsp selects the recompiled microcode)\n",
+-                        aspmain ? "aspMain" : "naudio");
++                        aspmain ? "aspMain" : g_audio_hle_family == recomp3ds::AudioHle::Nead1080 ? "nead 1080" : "naudio");
+             }
+         }
+     }
+     if (g_audio_hle && f == game_ucode) {
+-        f = g_audio_hle_family == recomp3ds::AudioHle::Aspmain ? recomp3ds::aspmain_hle_run : recomp3ds::naudio_hle_run;
++        f = g_audio_hle_family == recomp3ds::AudioHle::Aspmain    ? recomp3ds::aspmain_hle_run
++          : g_audio_hle_family == recomp3ds::AudioHle::Nead1080 ? recomp3ds::nead1080_hle_run
++                                                                  : recomp3ds::naudio_hle_run;
+     }
+     if (g_ucode_inner != nullptr && g_ucode_inner != f) {
+         return f;   // a second microcode: leave it untimed rather than mix them
+-- 
+2.43.0
+

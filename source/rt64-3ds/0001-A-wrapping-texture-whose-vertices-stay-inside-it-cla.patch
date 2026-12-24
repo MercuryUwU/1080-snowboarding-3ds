@@ -1,0 +1,45 @@
+From 17b678fa28fdecd48643b6a25661cc5de34c2511 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 13:17:47 +0000
+Subject: [PATCH] A wrapping texture whose vertices stay inside it clamps
+
+1080's sky is a panorama in 64x32 tiles, each drawn from 0..63, 0..31 with
+wrapping tiles. The PICA's pixels along a tile's bottom edge sampled a little
+past it and blended in the tile's top row: a line across the sky, under the
+race timer. A draw whose vertices never leave the texture now clamps.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01VsDqmnqgURCscw41Mcwdtt
+---
+ src/renderer/rt64_3ds_context.cpp | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/src/renderer/rt64_3ds_context.cpp b/src/renderer/rt64_3ds_context.cpp
+index 2554422..4fc0833 100644
+--- a/src/renderer/rt64_3ds_context.cpp
++++ b/src/renderer/rt64_3ds_context.cpp
+@@ -3174,6 +3174,21 @@ private:
+                     GPU_TEXTURE_FILTER_PARAM f = d.tex[t].bilerp ? GPU_LINEAR : GPU_NEAREST;
+                     GPU_TEXTURE_WRAP_PARAM ws = wrap_mode(d.tex[t].cms, d.tex[t].masks, d.tex[t].width);
+                     GPU_TEXTURE_WRAP_PARAM wt = wrap_mode(d.tex[t].cmt, d.tex[t].maskt, d.tex[t].height);
++                    // A wrapping texture none of whose vertices go past it
++                    // (1080's sky: a panorama in 64x32 tiles, each sampled
++                    // 0..63, 0..31) clamps instead: the PICA's pixels along
++                    // a tile's edge sampled a little past it, blended in the
++                    // opposite edge's row and drew a line across the sky.
++                    if (t == 0 && (ws != GPU_CLAMP_TO_EDGE || wt != GPU_CLAMP_TO_EDGE)) {
++                        float u_lo = 1e9f, u_hi = -1e9f, v_lo = 1e9f, v_hi = -1e9f;
++                        for (uint32_t k = d.first; k < d.first + d.count && k < frame_.verts.size(); k++) {
++                            const rt64_3ds::Vtx3ds& vx = frame_.verts[k];
++                            u_lo = std::fmin(u_lo, vx.u); u_hi = std::fmax(u_hi, vx.u);
++                            v_lo = std::fmin(v_lo, vx.v); v_hi = std::fmax(v_hi, vx.v);
++                        }
++                        if (d.count > 0 && u_lo >= -0.01f && u_hi <= (float)d.tex[t].width + 0.01f) ws = GPU_CLAMP_TO_EDGE;
++                        if (d.count > 0 && v_lo >= -0.01f && v_hi <= (float)d.tex[t].height + 0.01f) wt = GPU_CLAMP_TO_EDGE;
++                    }
+                     uint32_t param = (uint32_t)f | ((uint32_t)ws << 4) | ((uint32_t)wt << 8);
+                     if (b.tex != last_tex_[t] || param != last_tex_param_[t] || b.fresh) {
+                         C3D_TexSetFilter(b.tex, f, f);
+-- 
+2.43.0
+

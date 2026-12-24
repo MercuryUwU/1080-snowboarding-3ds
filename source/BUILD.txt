@@ -1,0 +1,48 @@
+1080 Snowboarding 3DS v0.1 build (Linux)
+1. git clone https://github.com/thebradshaw/1080-Snowboarding-decomp (715b799) --recursive (lib/N64ModernRuntime = cdf5abb)
+2. tools/recompile.sh <rom>  (generates build/recomp-input), then rebuild N64Recomp from lib/N64ModernRuntime/N64Recomp
+   after rt64-3ds nmr-patches/apply.sh + patches/N64Recomp.patch, and re-run N64Recomp us.toml / RSPRecomp aspMain.toml there.
+3. platform/3ds/kseg1_fix.sh build/RecompiledFuncs   (KSEG1 security-check reads -> KSEG0)
+4. lib/rt64-3ds = oneup03/rt64-3ds 7cfc856 + Blast Corps 3DS rt64-3ds-vs-7cfc856.diff (save-state menu) (rt64-3ds/*.patch)
+5. lib/N64ModernRuntime: rt64-3ds apply.sh, Hybrid Heaven nmr/0001+0002 (save states), nmr/*.patch here
+   (1080's runtime fixes; its N64 slowdown callback is a stub on 3DS).
+6. cmake -S platform/3ds -B build-3ds -G Ninja -DCMAKE_TOOLCHAIN_FILE=<abs>/lib/rt64-3ds/cmake/devkitARM-3ds.cmake
+   -DPICASSO_EXE/-DBIN2S_EXE/-DSMDHTOOL_EXE/-DTDSXTOOL_EXE (devkitPro tools) -DBANNERTOOL_EXE -DMAKEROM_EXE ;
+   cmake --build build-3ds ; cmake --build build-3ds --target Snowboarding3DS_cia
+Desktop extras (fog, draw distance, shadows, boards, FOV, 2P) are no-op hooks (game_hooks_3ds.cpp).
+Not tested in an emulator (the test run was blocked in the build session).
+
+v0.5 (2026-12-22)
+- rt64-3ds 0005-*.patch: AudioHle::Nead1080. 1080's audio microcode runs on the CPU (src/platform/nead1080: mupen64plus-rsp-hle
+  alist code, GPL-2, plus nead_1080.c with 1080's command table). main_3ds.cpp: audio_hle = true, family Nead1080.
+  The recompiled microcode cost ~1 s of CPU per second (10 fps). On the host the CPU version is 5-10x faster.
+- Checked with nead-test/nead_test.cpp against the recompiled aspMain on random command lists: every command is
+  bit-exact on its own. Lists of 5 ADPCM commands differ in about 1 of 600 (still unexplained; buffers below DMEM
+  0x580 made it worse, so it may be a test-layout effect).
+- The port's binaries now include GPL-2 code: the source must be offered with them.
+
+v0.6 (2026-12-23): the race's world was black (HUD only) and the game sometimes froze as a race loaded.
+- rt64-3ds 0006-*.patch: Beetle Adventure Racing's renderer fixes (ambient from LIGHTCOL, 2-cycle texel swap, TEV);
+  describe_tile clamps a load bigger than TMEM to the tile's size when the tile fits (the title's 256x256 RGBA8 loads
+  per 4-texel strip ran texture memory out); RenderDesc::join_unsynced_lists runs a gfx task with no fullsync (1080's
+  world) before the next list instead of dropping it. main_3ds.cpp: join_unsynced_lists = true.
+- nmr/0005: 007's VI patch (retrace messages before the first osViSetMode).
+- After N64Recomp (and kseg1_fix.sh): platform/3ds/preempt_checks.sh (RT64_3DS_PREEMPT_CHECK at each function's
+  start; CMakeLists force-includes include/rt64_3ds_preempt.h) and platform/3ds/sound_list_fix.sh (bootup_03D178:
+  a voice found cleared in an in-use sound list as a course loads made the loop spin forever; the list header held
+  what looks like audio samples). The guard logs "s1080: sound list ..." in log.txt when it fires.
+- Tested in Azahar: 5 of 5 runs reached the race with world + HUD at 60 fps;
+  the guard fired in 2 of them. What overwrites the list header is not found yet.
+
+v0.7 (2026-12-23): Beetle-style bottom screen only. rt64-3ds 0007 (touch-panel 0008, Speed button; unused here) and 0008
+(touch-panel 0009, Beetle menu) on top of 0006. main_3ds.cpp: panel_hint, version v0.7. Game code unchanged from v0.6.
+Compiled with devkitARM, no new warnings. Not run.
+
+v0.8 (2026-12-24): rt64-3ds Audio-a-stream-the-DSP-stopped-playing-is-reset.patch (watchdog: queued buffers with the channel
+stopped for 500 ms -> channel reset, buffers dropped) and Quit-a-quit-that-hangs-on-the-way-out-still-ends.patch (the 3 s
+fallback ends the process 2 s later if finish_exit hangs). Cause on hardware: the DSP stream stopped at start-up (1080 after a
+93 s sleep); opendspExit then hung the quit. Compiled with devkitARM, no new warnings.
+
+v0.9 (2026-12-24): rt64-3ds A-wrapping-texture-whose-vertices-stay-inside-it-cla.patch: a wrapping texture whose draw's
+vertices stay inside it clamps (the sky panorama's 64x32 tiles left a 1-px seam row across the sky, often under the timer).
+Azahar: seam in 5 of 14 race frames before, 0 of 17 after.
