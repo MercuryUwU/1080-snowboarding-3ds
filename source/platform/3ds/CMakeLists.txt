@@ -37,7 +37,7 @@ target_link_libraries(Snowboarding3DS PRIVATE
     recomp_3ds rt64_3ds RecompiledFuncs ultramodern librecomp citro3d ctru m)
 target_link_options(Snowboarding3DS PRIVATE "-Wl,-Map,${CMAKE_CURRENT_BINARY_DIR}/Snowboarding3DS.map")
 
-set(G_VERSION "v0.9")
+set(G_VERSION "v1.0")
 set(G_TITLE "1080 Snowboarding")
 set(G_DESCRIPTION "1080 Snowboarding for 3DS ${G_VERSION} - native port")
 add_3dsx(Snowboarding3DS TITLE "${G_TITLE}" DESCRIPTION "${G_DESCRIPTION}"

@@ -1,6 +1,6 @@
 # 1080 Snowboarding for 3DS
 
-> **Version 0.9.** Plays smoothly on a New 3DS, with working sound.
+> **Version 1.0.** Plays smoothly on a New 3DS, with working sound.
 
 The N64 game, recompiled to run directly on the New 3DS. It is not an emulator. 
 
@@ -12,7 +12,7 @@ Donations are very much appreciated, but never required: ☕ [ko-fi.com/mercuryu
 
 ## Download
 
-- [Download 0.9 (.zip)](downloads/1080Snowboarding-3DS-v0.9.zip): `.cia` for FBI and `.3dsx` for the Homebrew Launcher.
+- [Download 1.0 (.zip)](downloads/1080Snowboarding-3DS-v1.0.zip): `.cia` for FBI and `.3dsx` for the Homebrew Launcher.
 
 **No ROM is included.** You need your own copy: 1080 Snowboarding (Japan, USA) (En,Ja), 16 MB.
 
@@ -23,8 +23,9 @@ Your New 3DS, New 3DS XL or New 2DS XL needs custom firmware (Luma3DS).
 2. Put your ROM (any file name) in `/3ds/1080Snowboarding/` (or `/roms/n64/`) on the SD card.
 3. Install `1080Snowboarding3DS.cia` with FBI, or start `Snowboarding3DS.3dsx` from the Homebrew Launcher.
 
-## New in 0.9
+## New in 1.0
 
+- First full release: the same build as 0.9, with a new version number.
 - No more thin line across the sky under the race timer.
 - Since 0.8: sound that stayed silent for a whole run (after the console slept while the game started) now comes back within half a second.
 - Quitting should no longer hang when that happened.

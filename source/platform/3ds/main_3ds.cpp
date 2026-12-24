@@ -168,7 +168,7 @@ int main(int argc, char** argv) {
     desc.rom_room_mb = 12;
     desc.controller_pak = ultramodern::input::Pak::RumblePak;   // as the desktop build reports
 
-    desc.render.game_name = "1080 Snowboarding v0.9";
+    desc.render.game_name = "1080 Snowboarding v1.0";
     desc.panel_color = 0x16304E;
     desc.panel_hint = "L: Z   R: R   X Y ZL ZR: C buttons";
     desc.render.gbi = rt64_3ds::Gbi::F3DEX;     // "F3DEX 1.23" (the console log names it)
